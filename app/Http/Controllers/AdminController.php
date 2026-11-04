@@ -10,7 +10,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 use Rap2hpoutre\FastExcel\FastExcel;
+use App\Models\Department;
 
 
 class AdminController extends Controller
@@ -212,7 +214,8 @@ class AdminController extends Controller
     // Display the Admin Management Page
     public function manageAdmins()
     {
-        $departments = DB::table('departments')->get();
+        // Only active departments can receive a new HOD
+        $departments = DB::table('departments')->where('is_active', true)->orderBy('name')->get();
 
         // Using Join to get Department Name instead of just ID
         $admins = DB::table('users')
@@ -234,7 +237,7 @@ class AdminController extends Controller
             'last_name' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email',
             'mobile' => 'nullable|string|max:20|unique:users,mobile',
-            'department_id' => 'required|exists:departments,id'
+            'department_id' => ['required', Rule::exists('departments', 'id')->where('is_active', true)]
         ]);
 
         // 2. The credentials email needs its template, so check it before creating anyone
@@ -321,6 +324,13 @@ class AdminController extends Controller
             }
             if ($mobile !== '' && DB::table('users')->where('mobile', $mobile)->exists()) {
                 $errors[] = "$email (mobile $mobile already exists)";
+                continue;
+            }
+
+            // An existing department that has been deactivated cannot receive new HODs
+            $existingDept = DB::table('departments')->where('name', $deptName)->first();
+            if ($existingDept && !$existingDept->is_active) {
+                $errors[] = "$email (department is inactive)";
                 continue;
             }
 
@@ -518,6 +528,14 @@ class AdminController extends Controller
 
     private const NO_DEPARTMENT_MESSAGE = 'Your account is not assigned to a department yet. Ask the Super Admin to assign one.';
 
+    // Highest semester / year number a class can have in this department (follows its course structure)
+    private function maxPeriodFor($departmentId): int
+    {
+        $department = Department::find($departmentId);
+
+        return $department ? ($department->periodCount() ?: 12) : 12;
+    }
+
     // A teacher of the logged-in HOD's own department, or 404
     private function ownTeacherOrFail($id)
     {
@@ -568,7 +586,7 @@ class AdminController extends Controller
         }
 
         // A semester can't be higher than the department's course length (2 semesters per year)
-        $maxSemester = ((int) DB::table('departments')->where('id', $admin->department_id)->value('no_of_years')) * 2 ?: 12;
+        $maxSemester = $this->maxPeriodFor($admin->department_id);
 
         $request->validate([
             'first_name' => 'required|string|max:255',
@@ -651,7 +669,7 @@ class AdminController extends Controller
         }
 
         $currentSession = DB::table('academic_sessions')->where('is_current', true)->first();
-        $maxSemester = ((int) DB::table('departments')->where('id', $admin->department_id)->value('no_of_years')) * 2 ?: 12;
+        $maxSemester = $this->maxPeriodFor($admin->department_id);
 
         $rows = $this->readUploadedRows($request->file('upload_file'));
 

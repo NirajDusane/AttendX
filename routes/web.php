@@ -6,6 +6,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\SetupController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\DepartmentController;
+use App\Http\Controllers\AcademicSessionController;
 
 // Login Page
 Route::get('/', function () {
@@ -70,6 +71,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/departments', [DepartmentController::class, 'index'])->name('departments.index');
         Route::post('/departments', [DepartmentController::class, 'store'])->name('departments.store');
         Route::put('/departments/{id}', [DepartmentController::class, 'update'])->name('departments.update');
+
+        // Academic Sessions
+        Route::get('/academic-sessions', [AcademicSessionController::class, 'index'])->name('academic-sessions.index');
+        Route::post('/academic-sessions', [AcademicSessionController::class, 'store'])->name('academic-sessions.store');
+        Route::put('/academic-sessions/{id}', [AcademicSessionController::class, 'update'])->name('academic-sessions.update');
+        Route::post('/academic-sessions/{id}/current', [AcademicSessionController::class, 'setCurrent'])->name('academic-sessions.current');
     });
 
     // Admin (HOD) only
