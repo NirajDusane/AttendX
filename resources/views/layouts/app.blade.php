@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>@yield('title', 'Attendance Pro')</title>
+
+    <!-- Unified CSS -->
+    <link rel="stylesheet" href="{{ asset('assets/css/toast.css') }}">
+    <link rel="stylesheet" href="{{ asset('assets/css/style.css') }}">
+</head>
+
+<body>
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-logo">
+            <!-- Show "SA" when collapsed, "SUPER ADMIN" when open -->
+            <span class="sidebar-text" style="margin-left: 10px;">{{ strtoupper(Auth::user()->role) }}</span>
+        </div>
+
+        <!-- 🏠 Dashboard (Common for All) -->
+        <a href="{{ Auth::user()->role === 'super_admin' ? route('dashboard') : route('admin.dashboard') }}"
+            class="nav-item {{ request()->routeIs('dashboard') || request()->routeIs('admin.dashboard') ? 'active' : '' }}">
+            <svg fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
+            </svg>
+            <span class="sidebar-text">Dashboard</span>
+        </a>
+        <!-- ⭐ SUPER ADMIN ONLY LINKS -->
+        @if(Auth::user()->role === 'super_admin')
+
+        <!-- Manage Admins (HODs) -->
+        <a href="{{ route('admin.manage') }}" class="nav-item {{ request()->routeIs('admin.manage') ? 'active' : '' }}">
+            <svg fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-2.123-7.674 4.125 4.125 0 0 0-2.123 7.674 9.337 9.337 0 0 0-4.121-.952 9.38 9.38 0 0 0-2.625.372M6.75 6.75a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0ZM10.5 9a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0ZM13.5 7.5a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z" />
+            </svg>
+            <span class="sidebar-text">Manage Admins</span>
+        </a>
+
+        <!-- Email Templates -->
+        <a href="{{ route('templates.index') }}" class="nav-item {{ request()->routeIs('templates.*') ? 'active' : '' }}">
+            <svg fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 0 1-2.25 2.25h-15a2.25 2.25 0 0 1-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25m19.5 0v.243a2.25 2.25 0 0 1-1.07 1.916l-7.5 4.615a2.25 2.25 0 0 1-2.36 0L3.32 8.91a2.25 2.25 0 0 1-1.07-1.916V6.75" />
+            </svg>
+            <span class="sidebar-text">Email Templates</span>
+        </a>
+
+        <!-- Departments -->
+        <a href="{{ route('departments.index') }}" class="nav-item {{ request()->routeIs('departments.*') ? 'active' : '' }}">
+            <svg fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 21h19.5m-18-18v18m10.5-18v18m6-13.5V21M6.75 6.75h.75m-.75 3h.75m-.75 3h.75m3-6h.75m-.75 3h.75m-.75 3h.75M6.75 21v-3.375c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21M3 3h12m-.75 4.5H21m-3.75 3.75h.008v.008h-.008v-.008Zm0 3h.008v.008h-.008v-.008Zm0 3h.008v.008h-.008v-.008Z" />
+            </svg>
+            <span class="sidebar-text">Departments</span>
+        </a>
+
+        @endif
+
+        <!-- ⭐ ADMIN (HOD) ONLY LINKS -->
+        @if(Auth::user()->role === 'admin')
+
+        <!-- Manage Teachers (For HOD) -->
+        <a href="{{ route('teacher.manage') }}" class="nav-item {{ request()->routeIs('teacher.*') ? 'active' : '' }}">
+            <svg fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4.26 10.147a60.436 60.436 0 00-.491 6.347A48.627 48.627 0 0112 20.904a48.627 48.627 0 018.232-4.41 60.46 60.46 0 00-.491-6.347m-15.482 0a50.57 50.57 0 00-2.658-.813A59.905 59.905 0 0112 3.493a59.902 59.902 0 0110.399 5.84c-.896.248-1.783.52-2.658.814m-15.482 0A50.697 50.697 0 0112 13.489a50.702 50.702 0 017.74-3.342M6.75 15a.75.75 0 100-1.5.75.75 0 000 1.5zm0 0v-3.675A55.378 55.378 0 0112 8.443m-7.007 11.55A5.981 5.981 0 006.75 15.75v-1.5" />
+            </svg>
+            <span class="sidebar-text">Manage Teachers</span>
+        </a>
+
+        <!-- Manage Students (Upcoming) -->
+        <a href="#" class="nav-item">
+            <svg fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" />
+            </svg>
+            <span class="sidebar-text">Manage Students</span>
+        </a>
+
+        @endif
+
+        <!-- 🕒 Activity Logs (Shared, but usually filtered later) -->
+        <a href="{{ route('admin.logs') }}" class="nav-item {{ request()->routeIs('admin.logs') ? 'active' : '' }}">
+            <svg fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+            </svg>
+            <span class="sidebar-text">Activity Logs</span>
+        </a>
+        <div class="sidebar-footer">
+            <span class="sidebar-text">Crafted by Nirnayakk</span>
+        </div>
+    </aside>
+
+    <!-- MAIN WRAPPER -->
+    <div class="main-wrapper" id="main-wrapper">
+
+        <!-- HEADER -->
+        <header class="top-header">
+            <div style="display: flex; align-items: center;">
+                <!-- Hamburger Menu Button -->
+                <button id="sidebar-toggle" class="hamburger-btn">
+                    <svg fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" width="28" height="28">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+                    </svg>
+                </button>
+
+                <div class="header-college-name">
+                    @php $college = \Illuminate\Support\Facades\DB::table('college_settings')->first(); @endphp
+                    {{ $college->college_name ?? 'System Setup Pending...' }}
+                </div>
+            </div>
+
+            <div style="display: flex; gap: 15px; align-items: center;">
+                <button id="theme-toggle" class="theme-toggle-btn">
+                    <svg fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" width="24" height="24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z" />
+                    </svg>
+                </button>
+
+                <form action="{{ route('logout') }}" method="POST">
+                    @csrf
+                    <button type="submit" style="background:none; border:none; color: var(--text-primary); cursor:pointer; font-weight:bold;">Logout</button>
+                </form>
+            </div>
+        </header>
+
+        <!-- CONTENT AREA -->
+        <main class="content-area">
+            @yield('content')
+        </main>
+
+    </div>
+
+    <!-- Unified JS -->
+    <script src="{{ asset('assets/js/main.js') }}"></script>
+
+    @if(session('success')) <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            showToast('success', @json(session('success')));
+        });
+    </script> @endif
+    @if(session('warning')) <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            showToast('warning', @json(session('warning')));
+        });
+    </script> @endif
+    @if(session('error')) <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            showToast('error', @json(session('error')));
+        });
+    </script> @endif
+    @if($errors->any()) <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            showToast('error', @json($errors->first()));
+        });
+    </script> @endif
+
+</body>
+
+</html>

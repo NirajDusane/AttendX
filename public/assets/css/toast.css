@@ -1,0 +1,86 @@
+/* Toast Container - Always at Top Right */
+#toast-container {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+/* Individual Toast Card */
+.custom-toast {
+    min-width: 300px;
+    max-width: 400px;
+    background-color: var(--card-bg);
+    color: var(--text-primary);
+    padding: 16px 20px;
+    border-radius: 10px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    font-size: 0.95rem;
+    font-weight: 500;
+
+    /* Animation settings */
+    transform: translateX(120%);
+    opacity: 0;
+    transition: all 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+}
+
+/* When toast becomes visible */
+.custom-toast.show {
+    transform: translateX(0);
+    opacity: 1;
+}
+
+/* Toast SVG Icon styling */
+.custom-toast svg {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+}
+
+/* The 4 Types of Messages (Colors) */
+.toast-success {
+    border-left: 5px solid #10b981;
+} /* Emerald Green */
+.toast-success svg {
+    color: #10b981;
+}
+
+.toast-error {
+    border-left: 5px solid #ef4444;
+} /* Red */
+.toast-error svg {
+    color: #ef4444;
+}
+
+.toast-warning {
+    border-left: 5px solid #f59e0b;
+} /* Orange/Yellow */
+.toast-warning svg {
+    color: #f59e0b;
+}
+
+.toast-info {
+    border-left: 5px solid var(--primary-color);
+} /* Theme Blue */
+.toast-info svg {
+    color: var(--primary-color);
+}
+
+/* Close Button */
+.toast-close {
+    margin-left: auto;
+    cursor: pointer;
+    color: var(--text-secondary);
+    background: none;
+    border: none;
+    padding: 0;
+}
+.toast-close:hover {
+    color: var(--text-primary);
+}

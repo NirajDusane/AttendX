@@ -1,0 +1,167 @@
+========================================
+COLLEGE ATTENDANCE SYSTEM - FINAL DB
+========================================
+
+🏛️ Phase 1: Global Settings & Academic Time
+
+1. college_settings
+----------------------------------------
+id (PK)
+college_name
+address
+logo_path
+setup_completed (BOOLEAN)
+allowed_attendance_methods (JSON)
+
+
+2. academic_sessions
+----------------------------------------
+id (PK)
+name (e.g., "2023-2024")
+is_current (BOOLEAN)
+
+
+📚 Phase 2: Lean Academic Structure
+
+3. departments
+----------------------------------------
+id (PK)
+name (e.g., BCA, BBA)
+no_of_years (INT)
+
+
+4. subjects
+----------------------------------------
+id (PK)
+department_id (FK -> departments.id)
+semester_number (INT)
+name (VARCHAR)
+type (ENUM: Theory, Practical)
+teacher_id (FK -> users.id)
+
+
+👥 Phase 3: Centralized Users & Hardware Linking
+
+5. users
+----------------------------------------
+id (PK)
+role (ENUM: super_admin, admin, teacher, student)
+first_name
+middle_name
+last_name
+email
+mobile
+password (HASHED)
+status (ENUM: active, alumni, blacklisted)
+
+
+6. student_details
+----------------------------------------
+id (PK)
+user_id (FK -> users.id)
+department_id (FK -> departments.id)
+current_semester_number (INT)
+division (VARCHAR)
+roll_number
+prn_number
+parent_mobile
+nfc_uid (VARCHAR, NULLABLE)
+biometric_id (VARCHAR, NULLABLE)
+
+
+👨‍🏫 Phase 4: Academic Operations
+
+7. class_teachers
+----------------------------------------
+id (PK)
+teacher_id (FK -> users.id)
+department_id (FK -> departments.id)
+academic_session_id (FK -> academic_sessions.id)
+semester_number (INT)
+division (VARCHAR)
+
+
+8. batches
+----------------------------------------
+id (PK)
+subject_id (FK -> subjects.id)
+name (VARCHAR)   // e.g., Batch A
+
+
+9. batch_student
+----------------------------------------
+batch_id (FK -> batches.id)
+student_id (FK -> users.id)
+
+
+⚙️ Phase 5: Core Attendance Engine
+
+10. lectures
+----------------------------------------
+id (PK)
+teacher_id (FK -> users.id)
+subject_id (FK -> subjects.id)
+academic_session_id (FK -> academic_sessions.id)
+batch_id (FK -> batches.id, NULLABLE)
+date (DATE)
+start_time (TIME)
+end_time (TIME)
+status (ENUM: pending, active, completed)
+current_pin (INT - 4 Digit)
+location_lat (DECIMAL)
+location_lng (DECIMAL)
+
+
+11. attendances
+----------------------------------------
+id (PK)
+lecture_id (FK -> lectures.id)
+student_id (FK -> users.id)
+status (ENUM: present, absent)
+marked_via (ENUM: pin, manual_board, nfc_tap, qr_scan)
+device_metadata (JSON)
+created_at (TIMESTAMP)
+
+
+🛡️ Phase 6: Security, History & Logs
+
+12. blacklists
+----------------------------------------
+id (PK)
+student_id (FK -> users.id)
+blacklisted_by (FK -> users.id)
+reason (TEXT)
+is_resolved (BOOLEAN)
+resolved_at (TIMESTAMP)
+
+
+13. student_academic_history
+----------------------------------------
+id (PK)
+student_id (FK -> users.id)
+academic_session_id (FK -> academic_sessions.id)
+semester_number (INT)
+division (VARCHAR)
+
+
+14. activity_logs
+----------------------------------------
+id (PK)
+user_id (FK -> users.id)
+action (VARCHAR)
+ip_address (VARCHAR)
+created_at (TIMESTAMP)
+
+
+15. backup_history
+----------------------------------------
+id (PK)
+file_name (VARCHAR)
+file_size (VARCHAR)
+status (ENUM: success, failed)
+created_at (TIMESTAMP)
+
+
+========================================
+END OF DATABASE DESIGN
+========================================
