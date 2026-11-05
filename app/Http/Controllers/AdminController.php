@@ -782,6 +782,11 @@ class AdminController extends Controller
     {
         $teacher = $this->ownTeacherOrFail($id);
 
+        // Class teacher history must never be destroyed, so a teacher who has been a class teacher is kept
+        if (DB::table('class_teacher_assignments')->where('teacher_id', $teacher->id)->exists()) {
+            return back()->with('error', 'This teacher has class teacher history, which must be kept, so the account cannot be deleted.');
+        }
+
         DB::table('users')->where('id', $teacher->id)->delete();
 
         $this->logActivity("Deleted Teacher account: " . $teacher->email);

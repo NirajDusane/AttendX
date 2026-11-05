@@ -7,6 +7,8 @@ use App\Http\Controllers\SetupController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\AcademicSessionController;
+use App\Http\Controllers\ClassGroupController;
+use App\Http\Controllers\MyClassController;
 
 // Login Page
 Route::get('/', function () {
@@ -41,7 +43,19 @@ Route::middleware('auth')->group(function () {
         })->name('dashboard');
 
         Route::get('/activity-logs', [AdminController::class, 'activityLogs'])->name('admin.logs');
+
+        // Class groups and class teachers (a HOD is limited to their own department inside the controller)
+        Route::get('/class-groups', [ClassGroupController::class, 'index'])->name('class-groups.index');
+        Route::post('/class-groups', [ClassGroupController::class, 'store'])->name('class-groups.store');
+        Route::put('/class-groups/{id}', [ClassGroupController::class, 'update'])->name('class-groups.update');
+        Route::post('/class-groups/{id}/toggle', [ClassGroupController::class, 'toggle'])->name('class-groups.toggle');
+        Route::get('/class-groups/{id}/history', [ClassGroupController::class, 'history'])->name('class-groups.history');
+        Route::post('/class-groups/{id}/teacher', [ClassGroupController::class, 'assign'])->name('class-groups.assign');
     });
+
+    // Read-only class information for teachers and students (own data only)
+    Route::get('/my-class-groups', [MyClassController::class, 'teacher'])->middleware('role:teacher')->name('my-class-groups');
+    Route::get('/my-class', [MyClassController::class, 'student'])->middleware('role:student')->name('my-class');
 
     // Super Admin only
     Route::middleware('role:super_admin')->group(function () {

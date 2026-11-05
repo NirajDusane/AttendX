@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A department is also the course: it has a name, a length in years and a structure
@@ -42,6 +43,11 @@ class Department extends Model
     public function periodLabel(): string
     {
         return self::periodLabelFor($this->structure_type);
+    }
+
+    public function classGroups(): HasMany
+    {
+        return $this->hasMany(ClassGroup::class);
     }
 
     public function scopeActive(Builder $query): Builder
