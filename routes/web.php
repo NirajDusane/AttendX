@@ -16,8 +16,8 @@ Route::get('/', function () {
 })->name('login');
 Route::post('/login-check', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('login.post');
 
-// Protected Routes (Only Logged In Users)
-Route::middleware('auth')->group(function () {
+// Protected Routes (Only Logged In Users whose account is still active)
+Route::middleware(['auth', 'active'])->group(function () {
 
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 

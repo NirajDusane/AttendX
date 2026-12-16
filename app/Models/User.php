@@ -38,6 +38,18 @@ class User extends Authenticatable
     ];
 
     /**
+     * The message to show when this account may not sign in or stay signed in (null when it is active).
+     */
+    public function inactiveMessage(): ?string
+    {
+        return match ($this->status) {
+            'active' => null,
+            'blacklisted' => 'Your account has been blacklisted. Contact Admin.',
+            default => 'Your account is no longer active. Contact Admin.',
+        };
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>

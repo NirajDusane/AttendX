@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Rap2hpoutre\FastExcel\FastExcel;
 use App\Models\Department;
+use App\Support\UserSessions;
 
 
 class AdminController extends Controller
@@ -188,13 +189,17 @@ class AdminController extends Controller
         }
 
         $newPass = Str::random(10);
+        $endedSessions = 0;
 
         try {
-            DB::transaction(function () use ($user, $template, $newPass) {
+            DB::transaction(function () use ($user, $template, $newPass, &$endedSessions) {
                 DB::table('users')->where('id', $user->id)->update([
                     'password' => Hash::make($newPass),
                     'updated_at' => now()
                 ]);
+
+                // The old password must stop working everywhere at once. This is undone if the email fails.
+                $endedSessions = UserSessions::endFor($user->id);
 
                 if (!$this->sendEmailFromTemplate($template, $user->email, $user->first_name, $user->last_name, $newPass)) {
                     throw new \RuntimeException('mail failed');
@@ -205,6 +210,7 @@ class AdminController extends Controller
         }
 
         $this->logActivity("Reset password for $label: " . $user->email);
+        $this->logEndedSessions($endedSessions, $user->email, "after password reset");
         return back()->with('success', 'New password has been sent to ' . $user->email);
     }
 
@@ -391,8 +397,17 @@ class AdminController extends Controller
             return back()->with('error', 'This account is linked to records that must be kept (for example lectures, attendance or blacklist history), so it cannot be deleted.');
         }
 
+        $this->logEndedSessions(UserSessions::endFor($user->id), $user->email, "after the account was deleted");
         $this->logActivity("Deleted Admin account: " . $user->email);
         return back()->with('success', 'Admin deleted successfully.');
+    }
+
+    /** Log how many sign-in sessions were ended for an account (count only, nothing secret). Silent when none. */
+    private function logEndedSessions(int $count, string $email, string $reason): void
+    {
+        if ($count > 0) {
+            $this->logActivity("Ended $count sign-in session(s) for $email $reason");
+        }
     }
 
     /**
@@ -813,6 +828,7 @@ class AdminController extends Controller
             return back()->with('error', 'This teacher is linked to records that must be kept (for example lectures or attendance), so the account cannot be deleted.');
         }
 
+        $this->logEndedSessions(UserSessions::endFor($teacher->id), $teacher->email, "after the account was deleted");
         $this->logActivity("Deleted Teacher account: " . $teacher->email);
         return back()->with('success', 'Teacher deleted successfully.');
     }

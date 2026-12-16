@@ -29,11 +29,7 @@ class AuthController extends Controller
 
             // 5. Only active accounts may log in (blacklisted / alumni are refused)
             if ($user->status !== 'active') {
-                $message = $user->status === 'blacklisted'
-                    ? 'Your account has been blacklisted. Contact Admin.'
-                    : 'Your account is no longer active. Contact Admin.';
-
-                return $this->rejectLogin($request, $message);
+                return $this->rejectLogin($request, $user->inactiveMessage());
             }
 
             if ($user->role === 'super_admin') {
