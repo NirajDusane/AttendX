@@ -91,6 +91,8 @@ AttendX/
 │   ├── factories/
 │   ├── migrations/          22 migration files
 │   └── seeders/
+├── docs/
+│   └── database-design-notes.txt   Original database design notes
 ├── public/
 │   └── assets/              css/ and js/ used by the current pages
 ├── resources/
@@ -98,7 +100,6 @@ AttendX/
 │   └── views/               admin/, auth/, dashboard/, layouts/, setup/, student/, teacher/
 ├── routes/web.php
 ├── tests/                   Feature/, Unit/, Concerns/
-├── temp.txt                 Original database design notes
 ├── composer.json / composer.lock
 ├── package.json / package-lock.json
 └── phpunit.xml
@@ -181,7 +182,7 @@ php artisan db:seed       # optional
 - **Tables used by the current features:** `users`, `college_settings`, `academic_sessions`, `departments`, `class_groups`, `class_teacher_assignments`, `email_templates`, `activity_logs`.
 - **Older table still written by the HOD teacher form:** `class_teachers`. It overlaps with `class_teacher_assignments` and will be reconciled in a later phase.
 - **Tables created for later phases but not used yet:** `subjects`, `batches`, `batch_student`, `lectures`, `attendances`, `blacklists`, `student_details`, `student_academic_history`.
-- `temp.txt` contains the original design notes for the older tables.
+- `docs/database-design-notes.txt` contains the original design notes for the older tables.
 - **The seeder creates no user.** It only creates the empty college settings row and one academic session (`2024-2025`), then prints a reminder to run `php artisan app:create-super-admin`.
 
 ## Testing
@@ -230,7 +231,7 @@ php vendor/phpunit/phpunit/phpunit --do-not-cache-result
 
 **Planned next**
 Work is done in small steps, and each step is approved before it starts.
-- Cleanup: move `temp.txt` out of the project root, and stop deletes from removing history records.
+- Cleanup: stop deletes from removing history records.
 - Teacher and student sign-in, with emailed set-password links and a "forgot password" flow.
 - Vice HOD as department-wise permissions given to a teacher.
 - Student accounts, with manual add and Excel import (preview, row errors, sample file).
@@ -241,5 +242,4 @@ Work is done in small steps, and each step is approved before it starts.
 
 **Known state of this repository**
 - No license has been specified yet.
-- `temp.txt` (original database design notes) is still in the project root.
 - The sidebar has a "Manage Students" link that does not go anywhere yet.
