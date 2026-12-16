@@ -4,13 +4,15 @@ namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Carbon\Carbon;
 
 class DatabaseSeeder extends Seeder
 {
     /**
      * Seed the application's database.
+     *
+     * This seeder no longer creates any user. A Super Admin is created with
+     * `php artisan app:create-super-admin`, which asks for the password with hidden input.
      */
     public function run(): void
     {
@@ -35,22 +37,7 @@ class DatabaseSeeder extends Seeder
             'updated_at' => $now,
         ]);
 
-        // 3. Create the SUPER ADMIN (Principal / System Owner)
-        // You will use these credentials to login for the first time.
-        DB::table('users')->insert([
-            'first_name' => 'Super',
-            'middle_name' => null,
-            'last_name' => 'Admin',
-            'email' => 'admin@college.com',
-            'mobile' => '7410763418',
-            'password' => Hash::make('123'), // Securely Hashed Password
-            'role' => 'super_admin',
-            'status' => 'active',
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
-        
-        // Console success message
-        $this->command->info('Super Admin created successfully! Email: admin@college.com | Password: 123');
+        $this->command->info('Default college settings and academic session created.');
+        $this->command->warn('No user was created. Create the first Super Admin with: php artisan app:create-super-admin');
     }
 }
