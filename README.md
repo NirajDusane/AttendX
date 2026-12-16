@@ -197,14 +197,14 @@ php vendor/phpunit/phpunit/phpunit --do-not-cache-result
 - **The test run rebuilds that database.** It drops every table in `smart_attendance_test` and recreates the schema from the migrations. Do not keep anything there that you need.
 - `tests/TestCase.php` has a guard that refuses to run if the configured database is not `smart_attendance_test`. This protects your development database from being wiped by mistake.
 - Do not run two test processes against the same test database at the same time.
-- **Current test status:** the last full run passed with **239 tests and 0 failures** (run with `--do-not-cache-result`).
+- **Current test status:** the last full run passed with **300 tests and 0 failures** (run with `--do-not-cache-result`).
 
 ## Security Notes
 
 - **Secrets stay out of Git.** `.env`, SQLite database files, logs, `vendor/`, `node_modules/`, generated caches and key or certificate files are all excluded.
 - **Implemented:**
   - Passwords are hashed, forms use CSRF tokens, login attempts are rate-limited, and routes are protected by role.
-  - HODs can only act on teachers and class groups in their own department.
+  - HODs can only act on teachers and class groups in their own department. These department rules live in one class, `app/Support/DepartmentAccess.php`, and are also available as Laravel Gates named `dept.<permission>` (for example `dept.manage_teachers`). Teachers and students have no department rights yet.
   - History records are protected. The database refuses to delete a user, department, academic session, subject, batch or lecture that lectures, attendance, student details, batch members, blacklist entries or academic history point to. The delete screens show a message instead of failing. (The older `class_teachers` table is not covered yet.)
   - Sessions end when they should. Resetting a HOD or teacher password, or deleting an account, signs that person out everywhere. A signed-in user whose account becomes blacklisted or inactive is signed out on their next click. (This works with the database session driver this project uses.)
   - No default or seeded password exists. The Super Admin is created with a command that takes the password through hidden input only.
@@ -230,6 +230,7 @@ php vendor/phpunit/phpunit/phpunit --do-not-cache-result
 - Dependency security updates for the PHP packages.
 - Delete protection for history records (restrict rules in the database).
 - Sign-out of sessions on password reset, delete and inactive status.
+- One central place for department access rules (Gates), ready for Vice HOD permissions.
 
 **Planned next**
 Work is done in small steps, and each step is approved before it starts.

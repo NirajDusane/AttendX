@@ -7,10 +7,12 @@ use App\Models\ClassGroup;
 use App\Models\ClassTeacherAssignment;
 use App\Models\Department;
 use App\Models\User;
+use App\Support\DepartmentAccess;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -31,11 +33,14 @@ class ClassGroupController extends Controller
     {
         $user = Auth::user();
 
-        if ($user->role === 'admin' && $user->department_id === null) {
+        // null = every department (Super Admin); a list = only those; empty = a HOD without a department
+        $allowed = DepartmentAccess::departmentIds($user, 'manage_class_groups');
+
+        if ($allowed === []) {
             return redirect()->route('admin.dashboard')->with('error', self::NO_DEPARTMENT_MESSAGE);
         }
 
-        $departments = $this->visibleDepartments($user);
+        $departments = $this->visibleDepartments($allowed);
 
         $filters = [
             'department_id' => $request->query('department_id'),
@@ -52,8 +57,8 @@ class ClassGroupController extends Controller
             ->orderBy('division');
 
         // A HOD only ever sees their own department, whatever the URL says
-        if ($user->role === 'admin') {
-            $query->where('department_id', $user->department_id);
+        if ($allowed !== null) {
+            $query->whereIn('department_id', $allowed);
         } elseif (filled($filters['department_id'])) {
             $query->where('department_id', (int) $filters['department_id']);
         }
@@ -73,8 +78,8 @@ class ClassGroupController extends Controller
         $classGroups = $query->get();
 
         $divisionQuery = ClassGroup::query()->whereNotNull('division');
-        if ($user->role === 'admin') {
-            $divisionQuery->where('department_id', $user->department_id);
+        if ($allowed !== null) {
+            $divisionQuery->whereIn('department_id', $allowed);
         }
         $divisions = $divisionQuery->distinct()->orderBy('division')->pluck('division');
 
@@ -85,7 +90,7 @@ class ClassGroupController extends Controller
             'openSessions' => AcademicSession::query()->openForClassGroups()->orderByDesc('id')->get(),
             'divisions' => $divisions,
             'filters' => $filters,
-            'isHod' => $user->role === 'admin',
+            'isHod' => $allowed !== null,
         ]);
     }
 
@@ -132,7 +137,7 @@ class ClassGroupController extends Controller
 
     public function update(Request $request, $id)
     {
-        $group = $this->groupOrFail($id);
+        $group = $this->groupOrFail($id, 'manage_class_groups');
 
         $data = $request->validate([
             'academic_session_id' => 'required|integer',
@@ -171,7 +176,7 @@ class ClassGroupController extends Controller
 
     public function toggle($id)
     {
-        $group = $this->groupOrFail($id);
+        $group = $this->groupOrFail($id, 'manage_class_groups');
 
         if (!$group->is_active && !$group->department->is_active) {
             return back()->with('error', 'Activate the department first. Its class groups cannot be active while it is inactive.');
@@ -190,7 +195,7 @@ class ClassGroupController extends Controller
 
     public function history($id)
     {
-        $group = $this->groupOrFail($id);
+        $group = $this->groupOrFail($id, 'assign_class_teachers');
 
         $assignments = ClassTeacherAssignment::query()
             ->with(['teacher', 'assignedBy'])
@@ -221,7 +226,7 @@ class ClassGroupController extends Controller
      */
     public function assign(Request $request, $id)
     {
-        $this->groupOrFail($id); // 404 / 403 before anything else
+        $this->groupOrFail($id, 'assign_class_teachers'); // 404 / 403 before anything else
 
         $data = $request->validate(['teacher_id' => 'required|integer']);
         $actor = Auth::user();
@@ -291,21 +296,23 @@ class ClassGroupController extends Controller
      * Find a class group. A HOD asking for another department's group gets 403 (this also covers
      * a HOD with no department), so direct URLs and guessed ids reveal nothing.
      */
-    private function groupOrFail($id): ClassGroup
+    private function groupOrFail($id, string $permission): ClassGroup
     {
         $group = ClassGroup::with(['department', 'academicSession'])->findOrFail($id);
-        $user = Auth::user();
 
-        abort_if($user->role === 'admin' && (int) $group->department_id !== (int) $user->department_id, 403);
+        abort_unless(Gate::allows('dept.' . $permission, (int) $group->department_id), 403);
 
         return $group;
     }
 
-    /** @return \Illuminate\Support\Collection<int, Department> */
-    private function visibleDepartments(User $user)
+    /**
+     * @param array<int, int>|null $allowed department ids the user may use, or null for every department
+     * @return \Illuminate\Support\Collection<int, Department>
+     */
+    private function visibleDepartments(?array $allowed)
     {
         return Department::query()
-            ->when($user->role === 'admin', fn ($q) => $q->where('id', $user->department_id))
+            ->when($allowed !== null, fn ($q) => $q->whereIn('id', $allowed))
             ->orderBy('name')
             ->get();
     }
@@ -313,20 +320,24 @@ class ClassGroupController extends Controller
     /** The department a new class group goes to. A HOD can only use their own. */
     private function resolveDepartmentId(User $user, $requested): ?int
     {
-        if ($user->role === 'admin') {
-            if ($user->department_id === null) {
-                return null;
-            }
-            abort_if(filled($requested) && (int) $requested !== (int) $user->department_id, 403);
+        $allowed = DepartmentAccess::departmentIds($user, 'manage_class_groups');
 
-            return (int) $user->department_id;
+        if ($allowed === []) {
+            return null; // no department, no rights
         }
 
-        if (!filled($requested)) {
-            throw ValidationException::withMessages(['department_id' => 'Please choose a department.']);
+        if (filled($requested)) {
+            abort_unless(Gate::allows('dept.manage_class_groups', (int) $requested), 403);
+
+            return (int) $requested;
         }
 
-        return (int) $requested;
+        $own = DepartmentAccess::singleDepartment($user, 'manage_class_groups');
+        if ($own !== null) {
+            return $own;
+        }
+
+        throw ValidationException::withMessages(['department_id' => 'Please choose a department.']);
     }
 
     /** Division is optional; when given it must be letters or digits (stored upper case). */

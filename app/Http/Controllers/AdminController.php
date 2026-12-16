@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Rap2hpoutre\FastExcel\FastExcel;
 use App\Models\Department;
+use App\Support\DepartmentAccess;
 use App\Support\UserSessions;
 
 
@@ -576,13 +577,13 @@ class AdminController extends Controller
     // A teacher of the logged-in HOD's own department, or 404
     private function ownTeacherOrFail($id)
     {
-        $admin = Auth::user();
-        abort_if($admin->department_id === null, 404);
+        $departmentId = DepartmentAccess::singleDepartment(Auth::user(), 'manage_teachers');
+        abort_if($departmentId === null, 404);
 
         $teacher = DB::table('users')
             ->where('id', $id)
             ->where('role', 'teacher')
-            ->where('department_id', $admin->department_id)
+            ->where('department_id', $departmentId)
             ->first();
         abort_if(!$teacher, 404);
 
@@ -591,9 +592,9 @@ class AdminController extends Controller
 
     public function manageTeachers()
     {
-        $admin = Auth::user();
+        $departmentId = DepartmentAccess::singleDepartment(Auth::user(), 'manage_teachers');
 
-        if ($admin->department_id === null) {
+        if ($departmentId === null) {
             return redirect()->route('admin.dashboard')->with('error', self::NO_DEPARTMENT_MESSAGE);
         }
 
@@ -606,7 +607,7 @@ class AdminController extends Controller
                     ->where('class_teachers.academic_session_id', '=', $currentSession->id ?? 0);
             })
             ->where('users.role', 'teacher')
-            ->where('users.department_id', $admin->department_id)
+            ->where('users.department_id', $departmentId)
             ->select('users.*', 'class_teachers.semester_number', 'class_teachers.division')
             ->get();
 
@@ -616,14 +617,14 @@ class AdminController extends Controller
     // Manual Form Upload
     public function storeTeacher(Request $request)
     {
-        $admin = Auth::user();
+        $departmentId = DepartmentAccess::singleDepartment(Auth::user(), 'manage_teachers');
 
-        if ($admin->department_id === null) {
+        if ($departmentId === null) {
             return back()->with('error', self::NO_DEPARTMENT_MESSAGE);
         }
 
         // A semester can't be higher than the department's course length (2 semesters per year)
-        $maxSemester = $this->maxPeriodFor($admin->department_id);
+        $maxSemester = $this->maxPeriodFor($departmentId);
 
         $request->validate([
             'first_name' => 'required|string|max:255',
@@ -651,7 +652,7 @@ class AdminController extends Controller
 
         $password = Str::random(10);
 
-        DB::transaction(function () use ($request, $admin, $password, $assignClass, $currentSession) {
+        DB::transaction(function () use ($request, $departmentId, $password, $assignClass, $currentSession) {
             // 1. Insert User (Teacher)
             $teacherId = DB::table('users')->insertGetId([
                 'first_name' => $request->first_name,
@@ -661,7 +662,7 @@ class AdminController extends Controller
                 'mobile' => $request->mobile,
                 'password' => Hash::make($password),
                 'role' => 'teacher',
-                'department_id' => $admin->department_id, // Auto-assigned to HOD's dept
+                'department_id' => $departmentId, // Auto-assigned to HOD's dept
                 'status' => 'active',
                 'created_at' => now()
             ]);
@@ -670,7 +671,7 @@ class AdminController extends Controller
             if ($assignClass) {
                 DB::table('class_teachers')->insert([
                     'teacher_id' => $teacherId,
-                    'department_id' => $admin->department_id,
+                    'department_id' => $departmentId,
                     'academic_session_id' => $currentSession->id,
                     'semester_number' => (int) $request->semester_number,
                     'division' => $request->filled('division') ? strtoupper($request->division) : null,
@@ -694,9 +695,9 @@ class AdminController extends Controller
     {
         $request->validate(['upload_file' => 'required|mimes:csv,txt,xlsx,xls']);
 
-        $admin = Auth::user();
+        $departmentId = DepartmentAccess::singleDepartment(Auth::user(), 'manage_teachers');
 
-        if ($admin->department_id === null) {
+        if ($departmentId === null) {
             return back()->with('error', self::NO_DEPARTMENT_MESSAGE);
         }
 
@@ -706,7 +707,7 @@ class AdminController extends Controller
         }
 
         $currentSession = DB::table('academic_sessions')->where('is_current', true)->first();
-        $maxSemester = $this->maxPeriodFor($admin->department_id);
+        $maxSemester = $this->maxPeriodFor($departmentId);
 
         $rows = $this->readUploadedRows($request->file('upload_file'));
 
@@ -768,7 +769,7 @@ class AdminController extends Controller
 
             $password = Str::random(10);
 
-            DB::transaction(function () use ($first, $middle, $last, $mobile, $email, $password, $admin, $assignClass, $currentSession, $semester, $division) {
+            DB::transaction(function () use ($first, $middle, $last, $mobile, $email, $password, $departmentId, $assignClass, $currentSession, $semester, $division) {
                 // 1. Insert Teacher
                 $teacherId = DB::table('users')->insertGetId([
                     'first_name' => $first,
@@ -778,7 +779,7 @@ class AdminController extends Controller
                     'email' => $email,
                     'password' => Hash::make($password),
                     'role' => 'teacher',
-                    'department_id' => $admin->department_id,
+                    'department_id' => $departmentId,
                     'status' => 'active',
                     'created_at' => now()
                 ]);
@@ -787,7 +788,7 @@ class AdminController extends Controller
                 if ($assignClass) {
                     DB::table('class_teachers')->insert([
                         'teacher_id' => $teacherId,
-                        'department_id' => $admin->department_id,
+                        'department_id' => $departmentId,
                         'academic_session_id' => $currentSession->id,
                         'semester_number' => (int) $semester,
                         'division' => $division !== '' ? strtoupper($division) : null,
