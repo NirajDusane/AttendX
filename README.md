@@ -35,13 +35,14 @@ The attendance engine itself is **planned and not built yet**. See [Current Deve
 - **My Class pages (built, not reachable yet).** Read-only pages for a teacher (their class groups) and a student (their class). They open when teacher and student sign-in is switched on in a later phase.
 - **HOD accounts (Super Admin).**
   - Add one at a time, or upload a CSV / Excel file in bulk.
-  - Reset a password (a new temporary password is emailed), or delete an account.
+  - Reset a password (the old password stops working at once and a new set-password link is emailed), or delete an account.
   - Departments named in an upload are created automatically if they do not exist.
 - **Teacher accounts (HOD, own department only).**
   - Add one at a time, or upload a CSV / Excel file in bulk.
   - Optionally assign the teacher as Class Teacher for the current academic session.
-  - Reset a password, or delete an account.
-- **Email templates (Super Admin).** Create and edit the emails that carry login details, with a rich-text editor and placeholders. Two templates, `admin-credentials` and `teacher-credentials`, are required and cannot be deleted.
+  - Reset a password (a new set-password link is emailed), or delete an account.
+- **Set-password links.** A new HOD or teacher gets an emailed link, not a password. The person opens it and chooses their own password. See [Set-password links](#set-password-links).
+- **Email templates (Super Admin).** Create and edit the emails that carry the set-password link, with a rich-text editor and placeholders. Two templates, `admin-credentials` and `teacher-credentials`, are required and cannot be deleted.
 - **Activity log.** Records who did what, with the IP address. Super Admins see everything. HODs see only their own department and never Super Admin entries.
 - **Super Admin commands.** Two Artisan commands create and rotate the Super Admin password safely. See [Create the first Super Admin](#create-the-first-super-admin).
 - **Interface.** Light and dark theme, a collapsible sidebar, and toast notifications.
@@ -91,7 +92,7 @@ AttendX/
 ├── config/
 ├── database/
 │   ├── factories/
-│   ├── migrations/          24 migration files
+│   ├── migrations/          25 migration files
 │   └── seeders/
 ├── docs/
 │   └── database-design-notes.txt   Original database design notes
@@ -139,6 +140,18 @@ Then edit `.env`:
 - Set the `MAIL_*` values if you want credential emails to send.
 - **Never commit `.env`.** It is ignored by Git. Do not paste real values into issues, chats or documentation.
 
+### Set-password links
+New HOD and teacher accounts, and password resets, never send a password. They send a link.
+
+- The link works **once** and for **72 hours**. A new link cancels the older unused ones.
+- Only a hash of the link is stored in the database (`password_setup_tokens`). A copy of the database cannot open a link.
+- Opening a link shows a page where the person chooses a password. The rules are the same as for the Super Admin command: at least 12 characters, at least 5 different characters, no very common words, not containing the email name, and different from the current password. A weak password is refused and the link is **not** used up.
+- A link that is wrong, used, cancelled or expired, or that belongs to an account that is not active, always shows the same "This link cannot be used" page. The Super Admin never uses links.
+- A reset makes the old password stop working at once and signs the person out everywhere. If the email cannot be sent, nothing is changed.
+- **Set `APP_URL` correctly.** The address inside every link is built from `APP_URL` (for example `https://attendance.example.edu`), never from the address the request came in on. A wrong `APP_URL` means broken links in emails.
+- Email templates: use `{{set_password_link}}` where the link should appear, and `{{link_valid_hours}}` for the number of hours. If a saved template has no `{{set_password_link}}`, a standard "set your password" block with the link is added at the end. The old `{{password}}` keyword now shows nothing.
+- Accounts that already exist keep their current passwords until someone resets them.
+- Bulk uploads still send their emails while the upload runs. A mail queue for this comes in a later phase.
 ### Create the first Super Admin
 The seeder does **not** create any user. Use the Artisan command instead:
 
@@ -180,10 +193,11 @@ php artisan migrate
 php artisan db:seed       # optional
 ```
 
-- The 24 migrations create the application tables and Laravel's framework tables (users, sessions, cache, jobs and others).
+- The 25 migrations create the application tables and Laravel's framework tables (users, sessions, cache, jobs and others).
 - **Tables used by the current features:** `users`, `college_settings`, `academic_sessions`, `departments`, `class_groups`, `class_teacher_assignments`, `email_templates`, `activity_logs`.
 - **Older table still written by the HOD teacher form:** `class_teachers`. It overlaps with `class_teacher_assignments` and will be reconciled in a later phase.
-- **Vice HOD tables (data and rules only, no screen yet):** `department_role_assignments` and `department_role_permissions`.
+- **Vice HOD tables:** `department_role_assignments` and `department_role_permissions`.
+- **Set-password links:** `password_setup_tokens` (only a hash of each link is stored).
 - **Tables created for later phases but not used yet:** `subjects`, `batches`, `batch_student`, `lectures`, `attendances`, `blacklists`, `student_details`, `student_academic_history`.
 - `docs/database-design-notes.txt` contains the original design notes for the older tables.
 - **The seeder creates no user.** It only creates the empty college settings row and one academic session (`2024-2025`), then prints a reminder to run `php artisan app:create-super-admin`.
@@ -200,7 +214,7 @@ php vendor/phpunit/phpunit/phpunit --do-not-cache-result
 - **The test run rebuilds that database.** It drops every table in `smart_attendance_test` and recreates the schema from the migrations. Do not keep anything there that you need.
 - `tests/TestCase.php` has a guard that refuses to run if the configured database is not `smart_attendance_test`. This protects your development database from being wiped by mistake.
 - Do not run two test processes against the same test database at the same time.
-- **Current test status:** the last full run passed with **581 tests and 0 failures** (run with `--do-not-cache-result`).
+- **Current test status:** the last full run passed with **622 tests and 0 failures** (run with `--do-not-cache-result`).
 
 ## Security Notes
 
@@ -211,6 +225,7 @@ php vendor/phpunit/phpunit/phpunit --do-not-cache-result
   - History records are protected. The database refuses to delete a user, department, academic session, subject, batch or lecture that lectures, attendance, student details, batch members, blacklist entries or academic history point to. The delete screens show a message instead of failing. (The older `class_teachers` table is not covered yet.)
   - Sessions end when they should. Resetting a HOD or teacher password, or deleting an account, signs that person out everywhere. A signed-in user whose account becomes blacklisted or inactive is signed out on their next click. (This works with the database session driver this project uses.)
   - No default or seeded password exists. The Super Admin is created with a command that takes the password through hidden input only.
+  - No password is ever emailed. New HOD and teacher accounts, and password resets, send a single-use set-password link that expires after 72 hours. See [Set-password links](#set-password-links).
   - Dependencies were updated to fix all known security advisories in the PHP packages. `composer audit` reports none at the time of writing. Run `composer audit` again before every release.
   - Some front-end development tools (`npm audit`, dev dependencies only) still report findings. They are not used by the running site.
 - **For any shared or production use:**
@@ -221,7 +236,6 @@ php vendor/phpunit/phpunit/phpunit --do-not-cache-result
   - If an old copy of this project was set up with an earlier version of the seeder, its Super Admin may still have a weak default password. Change it with `php artisan app:rotate-super-admin-password`.
   - Vice HOD rights are stored as data, not as a login role. A Vice HOD stays a teacher. The Super Admin, or the HOD of that department, gives a chosen list of the nine department permissions for one department and a period of time (`app/Support/ViceHodRoles.php`). A Vice HOD cannot give or change these rights. Every grant, change and end is logged, and history rows are never deleted. The rights are checked from the database on every request, so ending a role works at once. The HOD and the Super Admin manage these rights on the **Vice HODs** screen (give, change permissions, end now or after a last day; the full history is kept). The class group screens and the teacher management screens open to a teacher who holds the matching permission (`manage_class_groups`, `assign_class_teachers`, `manage_teachers`), in that department only. A Vice HOD cannot reset the password of, or delete, a teacher who holds Vice HOD rights. **Teacher sign-in is still closed, so no Vice HOD can use these screens in a browser yet.** The other six permissions have no screen yet.
 - **Planned hardening, not yet implemented:**
-  - Replacing emailed temporary passwords with single-use, expiring set-password links.
   - Storing times in UTC and showing them in the college's local time (IST).
 
 ## Current Development Status
@@ -234,13 +248,14 @@ php vendor/phpunit/phpunit/phpunit --do-not-cache-result
 - Dependency security updates for the PHP packages.
 - Delete protection for history records (restrict rules in the database).
 - Sign-out of sessions on password reset, delete and inactive status.
+- Emailed set-password links for new HOD and teacher accounts and for password resets (72 hours, single use, stored as a hash).
 - One central place for department access rules (Gates).
 - Vice HOD data and rules: tables, permission checks, and the grant, change and end rules with history.
 - The Vice HODs screen for the HOD and Super Admin, and the class group and teacher screens opened to teachers who hold the matching permission.
 
 **Planned next**
 Work is done in small steps, and each step is approved before it starts.
-- Teacher and student sign-in, with emailed set-password links and a "forgot password" flow.
+- Teacher and student sign-in, and a "forgot password" flow.
 - Student accounts, with manual add and Excel import (preview, row errors, sample file).
 - Enrolment, subjects, practical batches and timetable.
 - PIN-based attendance marking, corrections, and excused absences.

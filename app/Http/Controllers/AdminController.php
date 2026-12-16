@@ -16,6 +16,7 @@ use Rap2hpoutre\FastExcel\FastExcel;
 use App\Models\Department;
 use App\Models\DepartmentRoleAssignment;
 use App\Support\DepartmentAccess;
+use App\Support\PasswordSetupLinks;
 use App\Support\UserSessions;
 
 
@@ -86,26 +87,45 @@ class AdminController extends Controller
         return "Email template '$slug' was not found. Create it under Email Templates first.";
     }
 
-    // Fill the template placeholders and send. Returns false (and logs) if the mail could not be sent.
-    private function sendEmailFromTemplate($template, $userEmail, $firstName, $lastName, $password): bool
+    private function links(): PasswordSetupLinks
+    {
+        return app(PasswordSetupLinks::class);
+    }
+
+    /**
+     * Fill the template placeholders and send the "set your password" email. Returns false (and logs) if the
+     * mail could not be sent. No password is ever put in an email. The link goes where the template puts
+     * {{set_password_link}}; a template that has no such placeholder gets a standard block added at the end.
+     * The old {{password}} placeholder is replaced by nothing, so older saved templates keep working.
+     */
+    private function sendEmailFromTemplate($template, $userEmail, $firstName, $lastName, string $link): bool
     {
         $college = DB::table('college_settings')->first();
         $college_name = $college->college_name ?? 'Our College';
 
         $values = [
-            '{{first_name}}'   => $firstName,
-            '{{last_name}}'    => $lastName,
-            '{{email}}'        => $userEmail,
-            '{{password}}'     => $password,
-            '{{college_name}}' => $college_name,
+            '{{first_name}}'        => $firstName,
+            '{{last_name}}'         => $lastName,
+            '{{email}}'             => $userEmail,
+            '{{password}}'          => '',
+            '{{college_name}}'      => $college_name,
+            '{{link_valid_hours}}'  => PasswordSetupLinks::VALID_HOURS,
         ];
 
-        $subject = $template->subject;
+        $subject = str_replace('{{set_password_link}}', '', $template->subject);
         $content = $template->content;
 
         foreach ($values as $key => $value) {
             $subject = str_replace($key, (string) $value, $subject);
             $content = str_replace($key, e((string) $value), $content); // escaped: the body is HTML
+        }
+
+        $safeLink = e($link);
+        if (str_contains($content, '{{set_password_link}}')) {
+            $content = str_replace('{{set_password_link}}', $safeLink, $content);
+        } else {
+            $content .= '<p>To set your password, open this link: <a href="' . $safeLink . '">' . $safeLink . '</a></p>'
+                . '<p>The link is valid for ' . PasswordSetupLinks::VALID_HOURS . ' hours and can be used once.</p>';
         }
 
         try {
@@ -118,7 +138,6 @@ class AdminController extends Controller
             return false;
         }
     }
-
     // Read the first sheet of an uploaded CSV / Excel file as a list of rows (header row included)
     private function readUploadedRows(UploadedFile $file): array
     {
@@ -182,7 +201,10 @@ class AdminController extends Controller
         return back()->with('error', "$message Skipped: $shown$more");
     }
 
-    // Reset a user's password and email the new one. Nothing changes if the email cannot be sent.
+    /**
+     * Reset a user's access: the current password stops working at once, sessions end, and a fresh
+     * set-password link is emailed. Nothing changes if the email cannot be sent.
+     */
     private function resetCredentials($user, string $templateSlug, string $label)
     {
         $template = $this->findTemplate($templateSlug);
@@ -190,30 +212,31 @@ class AdminController extends Controller
             return back()->with('error', $this->missingTemplateMessage($templateSlug));
         }
 
-        $newPass = Str::random(10);
         $endedSessions = 0;
 
         try {
-            DB::transaction(function () use ($user, $template, $newPass, &$endedSessions) {
+            DB::transaction(function () use ($user, $template, &$endedSessions) {
+                // The old password must stop working everywhere at once. This is undone if the email fails.
                 DB::table('users')->where('id', $user->id)->update([
-                    'password' => Hash::make($newPass),
+                    'password' => $this->links()->unusablePasswordHash(),
                     'updated_at' => now()
                 ]);
 
-                // The old password must stop working everywhere at once. This is undone if the email fails.
                 $endedSessions = UserSessions::endFor($user->id);
 
-                if (!$this->sendEmailFromTemplate($template, $user->email, $user->first_name, $user->last_name, $newPass)) {
+                $link = $this->links()->issue($user->id, Auth::id());
+
+                if (!$this->sendEmailFromTemplate($template, $user->email, $user->first_name, $user->last_name, $link)) {
                     throw new \RuntimeException('mail failed');
                 }
             });
         } catch (\RuntimeException $e) {
-            return back()->with('error', 'The email could not be sent, so the password was not changed. Check the mail settings and try again.');
+            return back()->with('error', 'The email could not be sent, so nothing was changed. Check the mail settings and try again.');
         }
 
         $this->logActivity("Reset password for $label: " . $user->email);
         $this->logEndedSessions($endedSessions, $user->email, "after password reset");
-        return back()->with('success', 'New password has been sent to ' . $user->email);
+        return back()->with('success', 'A new set-password link has been sent to ' . $user->email . '. The old password no longer works.');
     }
 
     // ==========================================
@@ -256,31 +279,33 @@ class AdminController extends Controller
             return back()->withInput()->with('error', $this->missingTemplateMessage(self::ADMIN_TEMPLATE));
         }
 
-        // 3. Generate Password and Save Admin to Database
-        $password = Str::random(10);
+        // 3. Save the Admin with a password nobody knows, and make their set-password link
+        $link = DB::transaction(function () use ($request) {
+            $userId = DB::table('users')->insertGetId([
+                'first_name' => $request->first_name,
+                'middle_name' => $request->middle_name,
+                'last_name' => $request->last_name,
+                'email' => $request->email,
+                'mobile' => $request->mobile,
+                'password' => $this->links()->unusablePasswordHash(),
+                'role' => 'admin',
+                'department_id' => $request->department_id,
+                'status' => 'active',
+                'created_at' => now()
+            ]);
 
-        DB::table('users')->insert([
-            'first_name' => $request->first_name,
-            'middle_name' => $request->middle_name,
-            'last_name' => $request->last_name,
-            'email' => $request->email,
-            'mobile' => $request->mobile,
-            'password' => Hash::make($password),
-            'role' => 'admin',
-            'department_id' => $request->department_id,
-            'status' => 'active',
-            'created_at' => now()
-        ]);
+            return $this->links()->issue($userId, Auth::id());
+        });
 
         // 4. Log the activity in our activity_logs table
         $this->logActivity("Added new Admin: " . $request->email);
 
-        // 5. Send the credentials
-        if (!$this->sendEmailFromTemplate($template, $request->email, $request->first_name, $request->last_name, $password)) {
-            return back()->with('warning', 'Admin created, but the email could not be sent. Use Reset Password to resend the credentials.');
+        // 5. Send the set-password link
+        if (!$this->sendEmailFromTemplate($template, $request->email, $request->first_name, $request->last_name, $link)) {
+            return back()->with('warning', 'Admin created, but the email could not be sent. Use Reset Password to send a new set-password link.');
         }
 
-        return back()->with('success', 'Admin created successfully! Credentials have been sent to their email.');
+        return back()->with('success', 'Admin created successfully! A set-password link has been sent to their email.');
     }
 
     // Bulk CSV / Excel Upload for Admins
@@ -343,9 +368,7 @@ class AdminController extends Controller
                 continue;
             }
 
-            $password = Str::random(10);
-
-            DB::transaction(function () use ($deptName, $first, $middle, $last, $mobile, $email, $password) {
+            $link = DB::transaction(function () use ($deptName, $first, $middle, $last, $mobile, $email) {
                 // Auto-create the department if it is new (existing departments are left untouched)
                 $dept = DB::table('departments')->where('name', $deptName)->first();
                 $deptId = $dept ? $dept->id : DB::table('departments')->insertGetId([
@@ -355,22 +378,24 @@ class AdminController extends Controller
                     'updated_at' => now()
                 ]);
 
-                DB::table('users')->insert([
+                $userId = DB::table('users')->insertGetId([
                     'first_name' => $first,
                     'middle_name' => $middle !== '' ? $middle : null,
                     'last_name' => $last,
                     'mobile' => $mobile !== '' ? $mobile : null,
                     'email' => $email,
-                    'password' => Hash::make($password),
+                    'password' => $this->links()->unusablePasswordHash(),
                     'role' => 'admin',
                     'department_id' => $deptId,
                     'status' => 'active',
                     'created_at' => now()
                 ]);
+
+                return $this->links()->issue($userId, Auth::id());
             });
             $created++;
 
-            if ($this->sendEmailFromTemplate($template, $email, $first, $last, $password)) {
+            if ($this->sendEmailFromTemplate($template, $email, $first, $last, $link)) {
                 $emailed++;
             }
         }
@@ -713,9 +738,9 @@ class AdminController extends Controller
             return back()->withInput()->with('error', 'No current academic session is set, so a class cannot be assigned. Leave the semester empty or ask the Super Admin to set a session.');
         }
 
-        $password = Str::random(10);
+        $link = null;
 
-        DB::transaction(function () use ($request, $departmentId, $password, $assignClass, $currentSession) {
+        DB::transaction(function () use ($request, $departmentId, $assignClass, $currentSession, &$link) {
             // 1. Insert User (Teacher)
             $teacherId = DB::table('users')->insertGetId([
                 'first_name' => $request->first_name,
@@ -723,7 +748,7 @@ class AdminController extends Controller
                 'last_name' => $request->last_name,
                 'email' => $request->email,
                 'mobile' => $request->mobile,
-                'password' => Hash::make($password),
+                'password' => $this->links()->unusablePasswordHash(),
                 'role' => 'teacher',
                 'department_id' => $departmentId, // Auto-assigned to HOD's dept
                 'status' => 'active',
@@ -741,13 +766,16 @@ class AdminController extends Controller
                     'created_at' => now()
                 ]);
             }
+
+            // 3. The teacher sets their own password through this link
+            $link = $this->links()->issue($teacherId, Auth::id());
         });
 
         $this->logActivity(($assignClass ? "Added new Teacher & Class Teacher: " : "Added new Teacher: ") . $request->email);
 
-        // 3. Send Email
-        if (!$this->sendEmailFromTemplate($template, $request->email, $request->first_name, $request->last_name, $password)) {
-            return back()->with('warning', 'Teacher added, but the email could not be sent. Use Reset Password to resend the credentials.');
+        // 4. Send Email
+        if (!$this->sendEmailFromTemplate($template, $request->email, $request->first_name, $request->last_name, $link)) {
+            return back()->with('warning', 'Teacher added, but the email could not be sent. Use Reset Password to send a new set-password link.');
         }
 
         return back()->with('success', $assignClass ? 'Teacher added and assigned successfully!' : 'Teacher added successfully!');
@@ -830,9 +858,7 @@ class AdminController extends Controller
                 }
             }
 
-            $password = Str::random(10);
-
-            DB::transaction(function () use ($first, $middle, $last, $mobile, $email, $password, $departmentId, $assignClass, $currentSession, $semester, $division) {
+            $link = DB::transaction(function () use ($first, $middle, $last, $mobile, $email, $departmentId, $assignClass, $currentSession, $semester, $division) {
                 // 1. Insert Teacher
                 $teacherId = DB::table('users')->insertGetId([
                     'first_name' => $first,
@@ -840,7 +866,7 @@ class AdminController extends Controller
                     'last_name' => $last,
                     'mobile' => $mobile !== '' ? $mobile : null,
                     'email' => $email,
-                    'password' => Hash::make($password),
+                    'password' => $this->links()->unusablePasswordHash(),
                     'role' => 'teacher',
                     'department_id' => $departmentId,
                     'status' => 'active',
@@ -858,11 +884,14 @@ class AdminController extends Controller
                         'created_at' => now()
                     ]);
                 }
+
+                // 3. The teacher sets their own password through this link
+                return $this->links()->issue($teacherId, Auth::id());
             });
             $created++;
 
-            // 3. Send Email
-            if ($this->sendEmailFromTemplate($template, $email, $first, $last, $password)) {
+            // 4. Send Email
+            if ($this->sendEmailFromTemplate($template, $email, $first, $last, $link)) {
                 $emailed++;
             }
         }

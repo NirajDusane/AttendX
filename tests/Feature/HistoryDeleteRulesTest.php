@@ -139,6 +139,8 @@ class HistoryDeleteRulesTest extends TestCase
             'class_teachers_academic_session_id_foreign',
             'class_teachers_department_id_foreign',
             'class_teachers_teacher_id_foreign',
+            // P1-02: set-password links go away together with their person
+            'password_setup_tokens_user_id_foreign',
             'subjects_department_id_foreign',
         ], $cascading);
     }

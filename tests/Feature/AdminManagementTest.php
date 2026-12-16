@@ -68,7 +68,7 @@ class AdminManagementTest extends TestCase
         $this->assertSame(1, DB::table('users')->count());
     }
 
-    public function test_reset_password_changes_it_and_emails_the_new_one(): void
+    public function test_reset_password_kills_the_old_password_and_emails_a_link(): void
     {
         $admin = $this->user('admin', $this->deptId);
         $old = $admin->password;

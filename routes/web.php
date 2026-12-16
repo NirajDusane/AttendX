@@ -10,12 +10,17 @@ use App\Http\Controllers\AcademicSessionController;
 use App\Http\Controllers\ClassGroupController;
 use App\Http\Controllers\MyClassController;
 use App\Http\Controllers\ViceHodController;
+use App\Http\Controllers\SetPasswordController;
 
 // Login Page
 Route::get('/', function () {
     return view('auth.adminLogin');
 })->name('login');
 Route::post('/login-check', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('login.post');
+
+// Emailed set-password link: open to anyone who holds a valid link (see PasswordSetupLinks)
+Route::get('/set-password/{token}', [SetPasswordController::class, 'show'])->name('set-password.show');
+Route::post('/set-password/{token}', [SetPasswordController::class, 'store'])->middleware('throttle:10,1')->name('set-password.store');
 
 // Protected Routes (Only Logged In Users whose account is still active)
 Route::middleware(['auth', 'active'])->group(function () {

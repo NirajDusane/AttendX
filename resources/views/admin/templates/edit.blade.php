@@ -20,7 +20,8 @@
         <!-- Helpful Placeholder Hints -->
         <div style="background: #0f172a; color: #38bdf8; padding: 15px; border-radius: 8px; margin-bottom: 15px; font-size: 0.85rem;">
             <strong>Available Keywords:</strong> <br>
-            <code>@{{first_name}}</code>, <code>@{{last_name}}</code>, <code>@{{email}}</code>, <code>@{{password}}</code>, <code>@{{college_name}}</code>
+            <code>@{{first_name}}</code>, <code>@{{last_name}}</code>, <code>@{{email}}</code>, <code>@{{college_name}}</code>, <code>@{{set_password_link}}</code>, <code>@{{link_valid_hours}}</code>
+            <br><span style="color:#94a3b8;">No password is ever emailed. The person sets their own password through <code>@{{set_password_link}}</code>. If you leave it out, a standard "set your password" link is added at the end automatically. The old <code>@{{password}}</code> keyword now shows nothing.</span>
         </div>
 
         <div class="form-group">
