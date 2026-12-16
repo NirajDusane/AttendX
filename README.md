@@ -2,16 +2,16 @@
 ### Smart Attendance & Academic Management System
 
 AttendX is a web application for managing the academic administration of a college and, in later phases, recording lecture attendance.
-This repository holds **Phase 1**: sign-in, roles, college setup, departments, and account management for Heads of Department (HODs) and teachers.
+This repository holds the **foundation**: sign-in, roles, college setup, departments (as courses), academic sessions, class groups with class teachers, and account management for Heads of Department (HODs) and teachers.
 The attendance engine itself is **planned and not built yet**. See [Current Development Status](#current-development-status).
 
 ---
 
 ## Project Overview
 
-- A **Super Admin** (the college's system owner) sets up the college, creates departments, and creates HOD accounts.
-- An **Admin / HOD** manages the teachers of their own department.
-- Teachers and students exist as account types in the database. They do not have a web panel yet.
+- A **Super Admin** (the college's system owner) sets up the college, creates departments and academic sessions, and creates HOD accounts.
+- An **Admin / HOD** manages the teachers and class groups of their own department.
+- Teachers and students exist as account types in the database. Their panels are not open yet: they cannot sign in.
 - Every important action is written to an activity log.
 
 ## Key Features
@@ -22,10 +22,17 @@ The attendance engine itself is **planned and not built yet**. See [Current Deve
   - Email and password login, with the session regenerated on login.
   - Login attempts are rate-limited (5 per minute).
   - Only accounts with the status `active` can sign in. Blacklisted and alumni accounts are refused.
-  - Teacher and student accounts are refused with a message, because their panels do not exist yet.
-- **Role-based access.** Routes are protected by an `EnsureRole` middleware. Two roles have web panels: `super_admin` and `admin` (HOD).
+  - Teacher and student accounts are refused with a message, because their panels are not open yet.
+- **Role-based access.** Routes are protected by an `EnsureRole` middleware. Two roles can sign in: `super_admin` and `admin` (HOD).
 - **First-time college setup.** The Super Admin must save the college name and address before the dashboard opens.
-- **Departments (Super Admin).** Add and edit departments, including the length of the course in years.
+- **Departments as courses (Super Admin).** Add and edit departments. A department is also the course: it has an optional short code, the length of the course in years, a structure (semesters or years) and an active flag.
+- **Academic sessions (Super Admin).** Add and edit sessions with start and end dates. Exactly one session is marked as current.
+- **Class groups (Super Admin, and HOD for their own department).**
+  - A class group is one class of one course in one session: department + session + semester or year + optional division.
+  - The database stops duplicate class groups.
+  - Class groups can be deactivated, never deleted.
+- **Class teachers.** One active class teacher per class group. Changing the class teacher keeps the full history, which can be viewed on a history page.
+- **My Class pages (built, not reachable yet).** Read-only pages for a teacher (their class groups) and a student (their class). They open when teacher and student sign-in is switched on in a later phase.
 - **HOD accounts (Super Admin).**
   - Add one at a time, or upload a CSV / Excel file in bulk.
   - Reset a password (a new temporary password is emailed), or delete an account.
@@ -36,14 +43,15 @@ The attendance engine itself is **planned and not built yet**. See [Current Deve
   - Reset a password, or delete an account.
 - **Email templates (Super Admin).** Create and edit the emails that carry login details, with a rich-text editor and placeholders. Two templates, `admin-credentials` and `teacher-credentials`, are required and cannot be deleted.
 - **Activity log.** Records who did what, with the IP address. Super Admins see everything. HODs see only their own department and never Super Admin entries.
+- **Super Admin commands.** Two Artisan commands create and rotate the Super Admin password safely. See [Create the first Super Admin](#create-the-first-super-admin).
 - **Interface.** Light and dark theme, a collapsible sidebar, and toast notifications.
 
 **Not implemented yet** (the database has tables for some of these, but no code uses them)
 
 - Student accounts and student import.
-- Teacher and student panels.
-- Subjects, class groups and batches management screens.
-- Lecture scheduling and attendance marking (PIN, QR, NFC or manual).
+- Teacher and student panels (sign-in for these roles is still switched off).
+- Subjects and batches management screens.
+- Lecture scheduling and attendance marking.
 - Blacklist workflow, academic history, and reports.
 
 ## Technology Stack
@@ -52,7 +60,7 @@ The attendance engine itself is **planned and not built yet**. See [Current Deve
 |---|---|
 | Backend framework | Laravel 12 |
 | Language / runtime | PHP 8.3 |
-| Database | MariaDB (MySQL-compatible) |
+| Database | MariaDB 10.2.1 or newer, or MySQL 8.0.16 or newer (the class group tables use generated columns and CHECK constraints) |
 | Templates | Blade |
 | Front end | Hand-written CSS and JavaScript in `public/assets/` |
 | Rich-text editor | Quill 1.3.6, loaded from a CDN, on the email template pages only |
@@ -67,22 +75,27 @@ Vite and Tailwind CSS are set up in the repository but the current pages do not 
 ```
 AttendX/
 ├── app/
+│   ├── Console/
+│   │   ├── Commands/        create-super-admin and rotate-super-admin-password
+│   │   └── Concerns/        Shared password rules for those commands
 │   ├── Http/
-│   │   ├── Controllers/     Auth, Setup, Department and Admin controllers
+│   │   ├── Controllers/     Auth, Setup, Department, AcademicSession, ClassGroup,
+│   │   │                    MyClass and Admin controllers
 │   │   └── Middleware/      EnsureRole (role-based access)
-│   ├── Models/              User
+│   ├── Models/              User, Department, AcademicSession, ClassGroup,
+│   │                        ClassTeacherAssignment
 │   └── Providers/
 ├── bootstrap/
 ├── config/
 ├── database/
 │   ├── factories/
-│   ├── migrations/          18 migration files
+│   ├── migrations/          22 migration files
 │   └── seeders/
 ├── public/
 │   └── assets/              css/ and js/ used by the current pages
 ├── resources/
 │   ├── css/, js/            Vite scaffold (not used by the current pages)
-│   └── views/               admin/, auth/, dashboard/, layouts/, setup/
+│   └── views/               admin/, auth/, dashboard/, layouts/, setup/, student/, teacher/
 ├── routes/web.php
 ├── tests/                   Feature/, Unit/, Concerns/
 ├── temp.txt                 Original database design notes
@@ -96,7 +109,7 @@ AttendX/
 ### Requirements
 - **PHP 8.3** with these extensions: `pdo_mysql`, `mbstring`, `openssl`, `zip`, `fileinfo`, `xml`, `tokenizer`, `ctype`, `intl`, `curl`.
 - Composer 2.
-- MariaDB or MySQL.
+- MariaDB 10.2.1+ or MySQL 8.0.16+.
 - Node.js is optional. The current pages do not need a front-end build.
 
 ### Use PHP 8.3, not XAMPP's PHP 8.0
@@ -119,12 +132,38 @@ php artisan key:generate
 
 Then edit `.env`:
 - `.env.example` defaults to SQLite. Change it to MariaDB / MySQL (`DB_CONNECTION=mysql`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`).
+- `APP_NAME` is `AttendX` in `.env.example`. Keep it, so page titles and email sender names show the product name.
 - Set the `MAIL_*` values if you want credential emails to send.
 - **Never commit `.env`.** It is ignored by Git. Do not paste real values into issues, chats or documentation.
 
+### Create the first Super Admin
+The seeder does **not** create any user. Use the Artisan command instead:
+
+```bash
+php artisan app:create-super-admin
+```
+
+- It asks for the email, name and (optionally) mobile number. You can also pass `--email`, `--first-name`, `--last-name` and `--mobile`.
+- It asks for the password with **hidden input** and asks you to repeat it.
+- **There is no option or argument for the password.** This is on purpose, so the password never lands in shell history, process lists or logs.
+- The password must have at least 12 characters and at least 5 different characters. It must not contain common words (`password`, `qwerty`, `123456`, `admin`, `letmein`, `welcome`) or the first part of the email address.
+- The command refuses to run with `--no-interaction`, because it cannot ask for a password then.
+- The account is created as an active `super_admin`, and one activity log entry is written (no password in it).
+
+To change the password of an existing Super Admin later:
+
+```bash
+php artisan app:rotate-super-admin-password --email=name@example.com
+```
+
+- It only works for accounts with the `super_admin` role. For any other email it changes nothing.
+- It asks you to confirm, then asks for the new password with hidden input. The new password must be different from the current one and follow the same rules.
+- Every place that account is signed in is signed out.
+
 ### First run
-1. Create the two email templates under **Email Templates** after signing in, named **Admin Credentials** and **Teacher Credentials**. Their generated slugs (`admin-credentials`, `teacher-credentials`) are what the application looks for. Without them, creating HODs and teachers is refused.
-2. Available placeholders: `{{first_name}}`, `{{last_name}}`, `{{email}}`, `{{password}}`, `{{college_name}}`.
+1. Sign in as the Super Admin and save the college name and address (first-time setup).
+2. Create the two email templates under **Email Templates**, named **Admin Credentials** and **Teacher Credentials**. Their generated slugs (`admin-credentials`, `teacher-credentials`) are what the application looks for. Without them, creating HODs and teachers is refused.
+3. Available placeholders: `{{first_name}}`, `{{last_name}}`, `{{email}}`, `{{password}}`, `{{college_name}}`.
 
 ## Database Setup
 
@@ -135,18 +174,19 @@ Then edit `.env`:
 # 1. Create an empty database in MariaDB / MySQL, for example "attendx_dev"
 # 2. Set DB_DATABASE (and the other DB_* values) in .env to that database
 php artisan migrate
-php artisan db:seed       # optional, see the warning below
+php artisan db:seed       # optional
 ```
 
-- The 18 migrations create the application tables and Laravel's framework tables (users, sessions, cache, jobs and others).
-- **Tables used by the current features:** `users`, `college_settings`, `academic_sessions`, `departments`, `class_teachers`, `email_templates`, `activity_logs`.
+- The 22 migrations create the application tables and Laravel's framework tables (users, sessions, cache, jobs and others).
+- **Tables used by the current features:** `users`, `college_settings`, `academic_sessions`, `departments`, `class_groups`, `class_teacher_assignments`, `email_templates`, `activity_logs`.
+- **Older table still written by the HOD teacher form:** `class_teachers`. It overlaps with `class_teacher_assignments` and will be reconciled in a later phase.
 - **Tables created for later phases but not used yet:** `subjects`, `batches`, `batch_student`, `lectures`, `attendances`, `blacklists`, `student_details`, `student_academic_history`.
-- `temp.txt` contains the original design notes for all of these tables.
-- **The seeder creates a placeholder Super Admin with a well-known password.** Change that password immediately after seeding. Never run the seeder on a server that others can reach. A safer replacement (Artisan commands to create and rotate the Super Admin) is planned.
+- `temp.txt` contains the original design notes for the older tables.
+- **The seeder creates no user.** It only creates the empty college settings row and one academic session (`2024-2025`), then prints a reminder to run `php artisan app:create-super-admin`.
 
 ## Testing
 
-The automated tests are PHPUnit feature tests covering sign-in, role access, college setup, departments, HOD and teacher management, bulk upload, and email templates.
+The automated tests are PHPUnit feature tests covering sign-in, role access, college setup, departments and academic sessions, class groups and class teachers, HOD and teacher management, bulk upload, email templates, the Super Admin commands, and the product name shown in the interface.
 
 ```bash
 php vendor/phpunit/phpunit/phpunit --do-not-cache-result
@@ -156,38 +196,50 @@ php vendor/phpunit/phpunit/phpunit --do-not-cache-result
 - **The test run rebuilds that database.** It drops every table in `smart_attendance_test` and recreates the schema from the migrations. Do not keep anything there that you need.
 - `tests/TestCase.php` has a guard that refuses to run if the configured database is not `smart_attendance_test`. This protects your development database from being wiped by mistake.
 - Do not run two test processes against the same test database at the same time.
-- **Current test status:** a full, verified test run is not yet recorded in this repository.
+- **Current test status:** the last full run passed with **205 tests and 0 failures** (run with `--do-not-cache-result`).
 
 ## Security Notes
 
 - **Secrets stay out of Git.** `.env`, SQLite database files, logs, `vendor/`, `node_modules/`, generated caches and key or certificate files are all excluded.
-- **Implemented:** passwords are hashed, forms use CSRF tokens, login attempts are rate-limited, and routes are protected by role. HODs can only act on teachers in their own department.
+- **Implemented:**
+  - Passwords are hashed, forms use CSRF tokens, login attempts are rate-limited, and routes are protected by role.
+  - HODs can only act on teachers and class groups in their own department.
+  - No default or seeded password exists. The Super Admin is created with a command that takes the password through hidden input only.
+  - Dependencies were updated to fix all known security advisories in the PHP packages. `composer audit` reports none at the time of writing. Run `composer audit` again before every release.
+  - Some front-end development tools (`npm audit`, dev dependencies only) still report findings. They are not used by the running site.
 - **For any shared or production use:**
   - Set `APP_ENV=production` and `APP_DEBUG=false`.
   - Serve over HTTPS.
+  - Make the web server's document root the `public/` folder.
   - Use a dedicated database account with limited privileges, not an administrator account.
-  - Change every default or seeded credential.
+  - If an old copy of this project was set up with an earlier version of the seeder, its Super Admin may still have a weak default password. Change it with `php artisan app:rotate-super-admin-password`.
 - **Planned hardening, not yet implemented:**
-  - Security updates for the pinned dependencies, before any deployment on a reachable network.
-  - Ending a user's sessions when their password is reset or their account is blacklisted or deactivated.
+  - Ending a user's sessions when their password is reset or their account is blacklisted or deactivated (the rotate command already does this for the Super Admin).
   - Replacing emailed temporary passwords with single-use, expiring set-password links.
   - Protecting historical assignment and attendance records from being removed when a user is deleted.
   - Storing times in UTC and showing them in the college's local time (IST).
 
 ## Current Development Status
 
-**Phase 1 (this repository): built.**
-Sign-in, roles, college setup, departments, HOD and teacher account management with bulk upload, email templates, and the activity log.
+**Built**
+- Sign-in, roles, college setup, HOD and teacher account management with bulk upload, email templates, and the activity log.
+- Departments as courses, and academic sessions.
+- Class groups, and class teacher assignments with history.
+- Safe creation and rotation of the Super Admin account, and a seeder that creates no user.
+- Dependency security updates for the PHP packages.
 
 **Planned next**
-- Security hardening and cleanup, as listed under Security Notes.
-- Academic structure: class groups, subjects, batches. One active Class Teacher per class group, with history kept.
-- Student accounts and import.
-- Teacher and student panels.
-- The attendance engine. The way students mark attendance (PIN, QR, NFC or manual) has not been decided.
-- Blacklist workflow, academic history, and reports.
+Work is done in small steps, and each step is approved before it starts.
+- Cleanup: move `temp.txt` out of the project root, and stop deletes from removing history records.
+- Teacher and student sign-in, with emailed set-password links and a "forgot password" flow.
+- Vice HOD as department-wise permissions given to a teacher.
+- Student accounts, with manual add and Excel import (preview, row errors, sample file).
+- Enrolment, subjects, practical batches and timetable.
+- PIN-based attendance marking, corrections, and excused absences.
+- Attendance percentages (75% default threshold), dashboards, reports, and email alerts for shortages.
+- Hardening and deployment, including shared-hosting readiness.
 
 **Known state of this repository**
-- The user interface text still shows earlier product names. Renaming it to AttendX is planned.
-- The automated test suite exists, but a full verified run is not yet recorded.
 - No license has been specified yet.
+- `temp.txt` (original database design notes) is still in the project root.
+- The sidebar has a "Manage Students" link that does not go anywhere yet.

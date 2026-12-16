@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>System Login | Attendance Pro</title>
+    <title>System Login | AttendX</title>
 
     <!-- Link to our separate CSS file using Laravel's asset() helper -->
     <link rel="stylesheet" href="{{ asset('assets/css/style.css') }}">
