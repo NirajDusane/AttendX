@@ -89,7 +89,7 @@ AttendX/
 ├── config/
 ├── database/
 │   ├── factories/
-│   ├── migrations/          22 migration files
+│   ├── migrations/          23 migration files
 │   └── seeders/
 ├── docs/
 │   └── database-design-notes.txt   Original database design notes
@@ -178,7 +178,7 @@ php artisan migrate
 php artisan db:seed       # optional
 ```
 
-- The 22 migrations create the application tables and Laravel's framework tables (users, sessions, cache, jobs and others).
+- The 23 migrations create the application tables and Laravel's framework tables (users, sessions, cache, jobs and others).
 - **Tables used by the current features:** `users`, `college_settings`, `academic_sessions`, `departments`, `class_groups`, `class_teacher_assignments`, `email_templates`, `activity_logs`.
 - **Older table still written by the HOD teacher form:** `class_teachers`. It overlaps with `class_teacher_assignments` and will be reconciled in a later phase.
 - **Tables created for later phases but not used yet:** `subjects`, `batches`, `batch_student`, `lectures`, `attendances`, `blacklists`, `student_details`, `student_academic_history`.
@@ -197,7 +197,7 @@ php vendor/phpunit/phpunit/phpunit --do-not-cache-result
 - **The test run rebuilds that database.** It drops every table in `smart_attendance_test` and recreates the schema from the migrations. Do not keep anything there that you need.
 - `tests/TestCase.php` has a guard that refuses to run if the configured database is not `smart_attendance_test`. This protects your development database from being wiped by mistake.
 - Do not run two test processes against the same test database at the same time.
-- **Current test status:** the last full run passed with **205 tests and 0 failures** (run with `--do-not-cache-result`).
+- **Current test status:** the last full run passed with **218 tests and 0 failures** (run with `--do-not-cache-result`).
 
 ## Security Notes
 
@@ -205,6 +205,7 @@ php vendor/phpunit/phpunit/phpunit --do-not-cache-result
 - **Implemented:**
   - Passwords are hashed, forms use CSRF tokens, login attempts are rate-limited, and routes are protected by role.
   - HODs can only act on teachers and class groups in their own department.
+  - History records are protected. The database refuses to delete a user, department, academic session, subject, batch or lecture that lectures, attendance, student details, batch members, blacklist entries or academic history point to. The delete screens show a message instead of failing. (The older `class_teachers` table is not covered yet.)
   - No default or seeded password exists. The Super Admin is created with a command that takes the password through hidden input only.
   - Dependencies were updated to fix all known security advisories in the PHP packages. `composer audit` reports none at the time of writing. Run `composer audit` again before every release.
   - Some front-end development tools (`npm audit`, dev dependencies only) still report findings. They are not used by the running site.
@@ -217,7 +218,6 @@ php vendor/phpunit/phpunit/phpunit --do-not-cache-result
 - **Planned hardening, not yet implemented:**
   - Ending a user's sessions when their password is reset or their account is blacklisted or deactivated (the rotate command already does this for the Super Admin).
   - Replacing emailed temporary passwords with single-use, expiring set-password links.
-  - Protecting historical assignment and attendance records from being removed when a user is deleted.
   - Storing times in UTC and showing them in the college's local time (IST).
 
 ## Current Development Status
@@ -228,10 +228,10 @@ php vendor/phpunit/phpunit/phpunit --do-not-cache-result
 - Class groups, and class teacher assignments with history.
 - Safe creation and rotation of the Super Admin account, and a seeder that creates no user.
 - Dependency security updates for the PHP packages.
+- Delete protection for history records (restrict rules in the database).
 
 **Planned next**
 Work is done in small steps, and each step is approved before it starts.
-- Cleanup: stop deletes from removing history records.
 - Teacher and student sign-in, with emailed set-password links and a "forgot password" flow.
 - Vice HOD as department-wise permissions given to a teacher.
 - Student accounts, with manual add and Excel import (preview, row errors, sample file).

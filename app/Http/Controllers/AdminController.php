@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
@@ -386,10 +387,31 @@ class AdminController extends Controller
         $user = DB::table('users')->where('id', $id)->where('role', 'admin')->first();
         abort_if(!$user, 404);
 
-        DB::table('users')->where('id', $user->id)->delete();
+        if (!$this->deleteUserRow($user->id)) {
+            return back()->with('error', 'This account is linked to records that must be kept (for example lectures, attendance or blacklist history), so it cannot be deleted.');
+        }
 
         $this->logActivity("Deleted Admin account: " . $user->email);
         return back()->with('success', 'Admin deleted successfully.');
+    }
+
+    /**
+     * Delete one user row. History tables point at users with ON DELETE RESTRICT, so the database
+     * refuses when such records exist. Returns false in that case instead of crashing the page.
+     */
+    private function deleteUserRow(int $userId): bool
+    {
+        try {
+            DB::table('users')->where('id', $userId)->delete();
+        } catch (QueryException $e) {
+            // 1451 = "Cannot delete or update a parent row: a foreign key constraint fails"
+            if (($e->errorInfo[1] ?? null) === 1451) {
+                return false;
+            }
+            throw $e;
+        }
+
+        return true;
     }
 
     // ==========================================
@@ -787,7 +809,9 @@ class AdminController extends Controller
             return back()->with('error', 'This teacher has class teacher history, which must be kept, so the account cannot be deleted.');
         }
 
-        DB::table('users')->where('id', $teacher->id)->delete();
+        if (!$this->deleteUserRow($teacher->id)) {
+            return back()->with('error', 'This teacher is linked to records that must be kept (for example lectures or attendance), so the account cannot be deleted.');
+        }
 
         $this->logActivity("Deleted Teacher account: " . $teacher->email);
         return back()->with('success', 'Teacher deleted successfully.');
