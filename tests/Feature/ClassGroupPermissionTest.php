@@ -198,10 +198,10 @@ class ClassGroupPermissionTest extends TestCase
         $student = $this->user('student', $this->deptA);
         $this->studentDetails($student, $this->deptA, 6, null); // no such class group
 
-        $this->actingAs($student)->get(route('my-class'))->assertOk()->assertSee('not available yet');
+        $this->actingAs($student)->get(route('my-class'))->assertOk()->assertSee('not in a class group yet');
 
         $noRecord = $this->user('student', $this->deptA);
-        $this->actingAs($noRecord)->get(route('my-class'))->assertOk()->assertSee('not available yet');
+        $this->actingAs($noRecord)->get(route('my-class'))->assertOk()->assertSee('not in a class group yet');
     }
 
     public function test_student_without_a_class_teacher_sees_that_none_is_assigned(): void

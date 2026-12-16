@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\SidebarMenu;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -32,14 +33,13 @@ class AuthController extends Controller
                 return $this->rejectLogin($request, $user->inactiveMessage());
             }
 
-            if ($user->role === 'super_admin') {
-                return redirect()->route('dashboard'); // Super Admin Dashboard
-            } elseif ($user->role === 'admin') {
-                return redirect()->route('admin.dashboard'); // Admin Dashboard
+            // 6. Each role goes to its own home page (a role with no panel is refused)
+            $home = SidebarMenu::homeRoute($user);
+            if ($home === null) {
+                return $this->rejectLogin($request, 'This account cannot sign in here.');
             }
 
-            // 6. Teachers and students have no web panel yet
-            return $this->rejectLogin($request, 'The Teacher/Student panel is not available yet.');
+            return redirect()->route($home);
         }
 
         // 7. If login fails, send back to login page with an error

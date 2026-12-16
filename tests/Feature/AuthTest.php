@@ -61,13 +61,18 @@ class AuthTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_teacher_and_student_have_no_web_panel_yet(): void
+    public function test_teacher_login_goes_to_the_teacher_dashboard(): void
     {
-        foreach (['teacher', 'student'] as $role) {
-            $u = $this->user($role, $this->dept("D-$role"));
-            $this->login($u->email)->assertSessionHasErrors('email');
-            $this->assertGuest();
-        }
+        $u = $this->user('teacher', $this->dept('D-teacher'));
+        $this->login($u->email)->assertRedirect(route('teacher.dashboard'));
+        $this->assertAuthenticatedAs($u);
+    }
+
+    public function test_student_login_goes_to_my_class(): void
+    {
+        $u = $this->user('student', $this->dept('D-student'));
+        $this->login($u->email)->assertRedirect(route('my-class'));
+        $this->assertAuthenticatedAs($u);
     }
 
     public function test_login_is_rate_limited(): void

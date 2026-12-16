@@ -11,7 +11,7 @@ The attendance engine itself is **planned and not built yet**. See [Current Deve
 
 - A **Super Admin** (the college's system owner) sets up the college, creates departments and academic sessions, and creates HOD accounts.
 - An **Admin / HOD** manages the teachers and class groups of their own department.
-- Teachers and students exist as account types in the database. Their panels are not open yet: they cannot sign in.
+- **Teachers** and **students** can sign in. For now they only see simple read-only pages about themselves (their department, Vice HOD roles and class). Students cannot be created yet, so no student account exists until a later phase.
 - Every important action is written to an activity log.
 
 ## Key Features
@@ -23,7 +23,7 @@ The attendance engine itself is **planned and not built yet**. See [Current Deve
   - Login attempts are rate-limited (5 per minute).
   - Only accounts with the status `active` can sign in. Blacklisted and alumni accounts are refused.
   - Teacher and student accounts are refused with a message, because their panels are not open yet.
-- **Role-based access.** Routes are protected by an `EnsureRole` middleware. Two roles can sign in: `super_admin` and `admin` (HOD).
+- **Role-based access.** Routes are protected by an `EnsureRole` middleware. Four roles can sign in: `super_admin`, `admin` (HOD), `teacher` and `student`.
 - **First-time college setup.** The Super Admin must save the college name and address before the dashboard opens.
 - **Departments as courses (Super Admin).** Add and edit departments. A department is also the course: it has an optional short code, the length of the course in years, a structure (semesters or years) and an active flag.
 - **Academic sessions (Super Admin).** Add and edit sessions with start and end dates. Exactly one session is marked as current.
@@ -32,7 +32,7 @@ The attendance engine itself is **planned and not built yet**. See [Current Deve
   - The database stops duplicate class groups.
   - Class groups can be deactivated, never deleted.
 - **Class teachers.** One active class teacher per class group. Changing the class teacher keeps the full history, which can be viewed on a history page.
-- **My Class pages (built, not reachable yet).** Read-only pages for a teacher (their class groups) and a student (their class). They open when teacher and student sign-in is switched on in a later phase.
+- **Teacher and student sign-in.** A teacher lands on a home page (name, department and any Vice HOD roles, with a link to My Class Groups). A student lands on My Class. Both pages are read-only and show only the person's own information. The sidebar shows each role only what it may open. A teacher with a Vice HOD role in effect also sees Class Groups and Manage Teachers when the role's permissions allow them, for that department only. Activity Logs and Vice HODs are for the Super Admin and HOD only.
 - **HOD accounts (Super Admin).**
   - Add one at a time, or upload a CSV / Excel file in bulk.
   - Reset a password (the old password stops working at once and a new set-password link is emailed), or delete an account.
@@ -50,7 +50,7 @@ The attendance engine itself is **planned and not built yet**. See [Current Deve
 **Not implemented yet** (the database has tables for some of these, but no code uses them)
 
 - Student accounts and student import.
-- Teacher and student panels (sign-in for these roles is still switched off).
+- Student dashboards, attendance pages and the other teacher tools (sign-in works, but the pages are only the simple ones above).
 - Subjects and batches management screens.
 - Lecture scheduling and attendance marking.
 - Blacklist workflow, academic history, and reports.
@@ -214,7 +214,7 @@ php vendor/phpunit/phpunit/phpunit --do-not-cache-result
 - **The test run rebuilds that database.** It drops every table in `smart_attendance_test` and recreates the schema from the migrations. Do not keep anything there that you need.
 - `tests/TestCase.php` has a guard that refuses to run if the configured database is not `smart_attendance_test`. This protects your development database from being wiped by mistake.
 - Do not run two test processes against the same test database at the same time.
-- **Current test status:** the last full run passed with **622 tests and 0 failures** (run with `--do-not-cache-result`).
+- **Current test status:** the last full run passed with **664 tests and 0 failures** (run with `--do-not-cache-result`).
 
 ## Security Notes
 
@@ -234,7 +234,7 @@ php vendor/phpunit/phpunit/phpunit --do-not-cache-result
   - Make the web server's document root the `public/` folder.
   - Use a dedicated database account with limited privileges, not an administrator account.
   - If an old copy of this project was set up with an earlier version of the seeder, its Super Admin may still have a weak default password. Change it with `php artisan app:rotate-super-admin-password`.
-  - Vice HOD rights are stored as data, not as a login role. A Vice HOD stays a teacher. The Super Admin, or the HOD of that department, gives a chosen list of the nine department permissions for one department and a period of time (`app/Support/ViceHodRoles.php`). A Vice HOD cannot give or change these rights. Every grant, change and end is logged, and history rows are never deleted. The rights are checked from the database on every request, so ending a role works at once. The HOD and the Super Admin manage these rights on the **Vice HODs** screen (give, change permissions, end now or after a last day; the full history is kept). The class group screens and the teacher management screens open to a teacher who holds the matching permission (`manage_class_groups`, `assign_class_teachers`, `manage_teachers`), in that department only. A Vice HOD cannot reset the password of, or delete, a teacher who holds Vice HOD rights. **Teacher sign-in is still closed, so no Vice HOD can use these screens in a browser yet.** The other six permissions have no screen yet.
+  - Vice HOD rights are stored as data, not as a login role. A Vice HOD stays a teacher. The Super Admin, or the HOD of that department, gives a chosen list of the nine department permissions for one department and a period of time (`app/Support/ViceHodRoles.php`). A Vice HOD cannot give or change these rights. Every grant, change and end is logged, and history rows are never deleted. The rights are checked from the database on every request, so ending a role works at once. The HOD and the Super Admin manage these rights on the **Vice HODs** screen (give, change permissions, end now or after a last day; the full history is kept). The class group screens and the teacher management screens open to a teacher who holds the matching permission (`manage_class_groups`, `assign_class_teachers`, `manage_teachers`), in that department only. A Vice HOD cannot reset the password of, or delete, a teacher who holds Vice HOD rights. A teacher with a Vice HOD role signs in like any teacher and sees these screens in the sidebar while the role is in effect. The other six permissions have no screen yet.
 - **Planned hardening, not yet implemented:**
   - Storing times in UTC and showing them in the college's local time (IST).
 
@@ -249,13 +249,14 @@ php vendor/phpunit/phpunit/phpunit --do-not-cache-result
 - Delete protection for history records (restrict rules in the database).
 - Sign-out of sessions on password reset, delete and inactive status.
 - Emailed set-password links for new HOD and teacher accounts and for password resets (72 hours, single use, stored as a hash).
+- Teacher and student sign-in, the teacher home page, and a sidebar that fits each role.
 - One central place for department access rules (Gates).
 - Vice HOD data and rules: tables, permission checks, and the grant, change and end rules with history.
 - The Vice HODs screen for the HOD and Super Admin, and the class group and teacher screens opened to teachers who hold the matching permission.
 
 **Planned next**
 Work is done in small steps, and each step is approved before it starts.
-- Teacher and student sign-in, and a "forgot password" flow.
+- A "forgot password" flow.
 - Student accounts, with manual add and Excel import (preview, row errors, sample file).
 - Enrolment, subjects, practical batches and timetable.
 - PIN-based attendance marking, corrections, and excused absences.

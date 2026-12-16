@@ -48,6 +48,7 @@ class RoleAccessTest extends TestCase
             'class-groups.toggle'  => ['post', 'class-groups.toggle', [999999], $both],
             'class-groups.history' => ['get', 'class-groups.history', [999999], $both],
             'class-groups.assign'  => ['post', 'class-groups.assign', [999999], $both],
+            'teacher.dashboard'    => ['get', 'teacher.dashboard', [], ['teacher']],
             'my-class-groups'      => ['get', 'my-class-groups', [], ['teacher']],
             'my-class'             => ['get', 'my-class', [], ['student']],
             'teacher.manage'  => ['get', 'teacher.manage', [], $ad],

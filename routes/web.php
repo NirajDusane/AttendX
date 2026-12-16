@@ -11,6 +11,7 @@ use App\Http\Controllers\ClassGroupController;
 use App\Http\Controllers\MyClassController;
 use App\Http\Controllers\ViceHodController;
 use App\Http\Controllers\SetPasswordController;
+use App\Http\Controllers\TeacherDashboardController;
 
 // Login Page
 Route::get('/', function () {
@@ -75,7 +76,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         });
     });
 
-    // Read-only class information for teachers and students (own data only)
+    // Read-only pages for teachers and students (own data only)
+    Route::get('/teacher/dashboard', [TeacherDashboardController::class, 'index'])->middleware('role:teacher')->name('teacher.dashboard');
     Route::get('/my-class-groups', [MyClassController::class, 'teacher'])->middleware('role:teacher')->name('my-class-groups');
     Route::get('/my-class', [MyClassController::class, 'student'])->middleware('role:student')->name('my-class');
 

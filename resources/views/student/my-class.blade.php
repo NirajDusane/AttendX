@@ -17,7 +17,7 @@
             @endif
         </p>
     @else
-        <p style="margin-top: 15px; color: var(--text-secondary);">Your class information is not available yet.</p>
+        <p style="margin-top: 15px; color: var(--text-secondary);">You are not in a class group yet. Your class will appear here once your HOD adds you to one.</p>
     @endif
 </div>
 @endsection
