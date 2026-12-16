@@ -2,7 +2,9 @@
 
 namespace App\Support;
 
+use App\Models\DepartmentRoleAssignment;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The one place that answers: "may this person do this in this department?"
@@ -11,7 +13,10 @@ use App\Models\User;
  *  - Super Admin: every permission, in every department.
  *  - HOD (role `admin`): every permission, in their own department only.
  *    A HOD who has no department can do nothing here.
- *  - Teachers and students: nothing. (Vice HOD rights for teachers are added here later, in P1-07.)
+ *  - Vice HOD: a teacher who holds an open department role assignment (see ViceHodRoles) gets exactly the
+ *    permissions listed on it, in that assignment's department only, from its start until its end.
+ *    The database is asked on every request, so a change works at once.
+ *  - Students, and teachers with no such assignment: nothing.
  *  - A permission name that is not in PERMISSIONS is always refused.
  *  - An account that is not `active` is always refused.
  *
@@ -21,8 +26,8 @@ use App\Models\User;
 class DepartmentAccess
 {
     /**
-     * The starting set of permission names, from the roadmap. P1-07 agrees the final list.
-     * A Gate named "dept.<name>" exists for each one.
+     * The permission names, from the roadmap. These nine are the agreed list (P1-07); a Vice HOD can be
+     * given any of them. A Gate named "dept.<name>" exists for each one.
      */
     public const PERMISSIONS = [
         'manage_class_groups',
@@ -70,7 +75,34 @@ class DepartmentAccess
             return [(int) $user->department_id];
         }
 
+        if ($user->role === 'teacher') {
+            return self::viceHodDepartments($user, $permission);
+        }
+
         return [];
+    }
+
+    /**
+     * Departments in which this teacher holds $permission through a Vice HOD assignment that is in effect right now.
+     *
+     * @return array<int, int> sorted department ids
+     */
+    private static function viceHodDepartments(User $user, string $permission): array
+    {
+        $now = now();
+
+        return DB::table('department_role_assignments as a')
+            ->join('department_role_permissions as p', 'p.assignment_id', '=', 'a.id')
+            ->where('a.user_id', $user->id)
+            ->where('a.role', DepartmentRoleAssignment::ROLE_VICE_HOD)
+            ->where('a.starts_at', '<=', $now)
+            ->where(fn ($q) => $q->whereNull('a.ended_at')->orWhere('a.ended_at', '>', $now))
+            ->where('p.permission', $permission)
+            ->distinct()
+            ->orderBy('a.department_id')
+            ->pluck('a.department_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
     }
 
     /**

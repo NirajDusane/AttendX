@@ -104,6 +104,33 @@ trait BuildsCollege
         ]);
     }
 
+    /**
+     * A Vice HOD role, inserted directly (no checks). Starts a day ago and has no end unless dates are given.
+     *
+     * @param array<int, string> $permissions
+     */
+    protected function addViceHod(int $userId, int $departmentId, array $permissions, ?string $startsAt = null, ?string $endsAt = null, ?int $grantedBy = null): int
+    {
+        $id = DB::table('department_role_assignments')->insertGetId([
+            'user_id' => $userId,
+            'department_id' => $departmentId,
+            'role' => 'vice_hod',
+            'starts_at' => $startsAt ?? now()->subDay()->toDateTimeString(),
+            'ended_at' => $endsAt,
+            'granted_by' => $grantedBy,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        foreach ($permissions as $permission) {
+            DB::table('department_role_permissions')->insert([
+                'assignment_id' => $id, 'permission' => $permission, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+
+        return $id;
+    }
+
     /** The student_details row that says which class a student is in. */
     protected function studentDetails(User $student, int $departmentId, int $period, ?string $division = null): void
     {

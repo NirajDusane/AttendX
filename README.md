@@ -83,13 +83,14 @@ AttendX/
 │   │   │                    MyClass and Admin controllers
 │   │   └── Middleware/      EnsureRole (role-based access)
 │   ├── Models/              User, Department, AcademicSession, ClassGroup,
-│   │                        ClassTeacherAssignment
+│   │                        ClassTeacherAssignment, DepartmentRoleAssignment,
+│   │                        DepartmentRolePermission
 │   └── Providers/
 ├── bootstrap/
 ├── config/
 ├── database/
 │   ├── factories/
-│   ├── migrations/          23 migration files
+│   ├── migrations/          24 migration files
 │   └── seeders/
 ├── docs/
 │   └── database-design-notes.txt   Original database design notes
@@ -178,16 +179,17 @@ php artisan migrate
 php artisan db:seed       # optional
 ```
 
-- The 23 migrations create the application tables and Laravel's framework tables (users, sessions, cache, jobs and others).
+- The 24 migrations create the application tables and Laravel's framework tables (users, sessions, cache, jobs and others).
 - **Tables used by the current features:** `users`, `college_settings`, `academic_sessions`, `departments`, `class_groups`, `class_teacher_assignments`, `email_templates`, `activity_logs`.
 - **Older table still written by the HOD teacher form:** `class_teachers`. It overlaps with `class_teacher_assignments` and will be reconciled in a later phase.
+- **Vice HOD tables (data and rules only, no screen yet):** `department_role_assignments` and `department_role_permissions`.
 - **Tables created for later phases but not used yet:** `subjects`, `batches`, `batch_student`, `lectures`, `attendances`, `blacklists`, `student_details`, `student_academic_history`.
 - `docs/database-design-notes.txt` contains the original design notes for the older tables.
 - **The seeder creates no user.** It only creates the empty college settings row and one academic session (`2024-2025`), then prints a reminder to run `php artisan app:create-super-admin`.
 
 ## Testing
 
-The automated tests are PHPUnit feature tests covering sign-in, role access, college setup, departments and academic sessions, class groups and class teachers, HOD and teacher management, bulk upload, email templates, the Super Admin commands, and the product name shown in the interface.
+The automated tests are PHPUnit feature tests covering sign-in, role access, college setup, departments and academic sessions, class groups and class teachers, department access rules including Vice HOD permissions, HOD and teacher management, bulk upload, email templates, the Super Admin commands, and the product name shown in the interface.
 
 ```bash
 php vendor/phpunit/phpunit/phpunit --do-not-cache-result
@@ -197,14 +199,14 @@ php vendor/phpunit/phpunit/phpunit --do-not-cache-result
 - **The test run rebuilds that database.** It drops every table in `smart_attendance_test` and recreates the schema from the migrations. Do not keep anything there that you need.
 - `tests/TestCase.php` has a guard that refuses to run if the configured database is not `smart_attendance_test`. This protects your development database from being wiped by mistake.
 - Do not run two test processes against the same test database at the same time.
-- **Current test status:** the last full run passed with **300 tests and 0 failures** (run with `--do-not-cache-result`).
+- **Current test status:** the last full run passed with **455 tests and 0 failures** (run with `--do-not-cache-result`).
 
 ## Security Notes
 
 - **Secrets stay out of Git.** `.env`, SQLite database files, logs, `vendor/`, `node_modules/`, generated caches and key or certificate files are all excluded.
 - **Implemented:**
   - Passwords are hashed, forms use CSRF tokens, login attempts are rate-limited, and routes are protected by role.
-  - HODs can only act on teachers and class groups in their own department. These department rules live in one class, `app/Support/DepartmentAccess.php`, and are also available as Laravel Gates named `dept.<permission>` (for example `dept.manage_teachers`). Teachers and students have no department rights yet.
+  - HODs can only act on teachers and class groups in their own department. These department rules live in one class, `app/Support/DepartmentAccess.php`, and are also available as Laravel Gates named `dept.<permission>` (for example `dept.manage_teachers`). A teacher gets department rights only through a Vice HOD role (see below). Students have none.
   - History records are protected. The database refuses to delete a user, department, academic session, subject, batch or lecture that lectures, attendance, student details, batch members, blacklist entries or academic history point to. The delete screens show a message instead of failing. (The older `class_teachers` table is not covered yet.)
   - Sessions end when they should. Resetting a HOD or teacher password, or deleting an account, signs that person out everywhere. A signed-in user whose account becomes blacklisted or inactive is signed out on their next click. (This works with the database session driver this project uses.)
   - No default or seeded password exists. The Super Admin is created with a command that takes the password through hidden input only.
@@ -216,6 +218,7 @@ php vendor/phpunit/phpunit/phpunit --do-not-cache-result
   - Make the web server's document root the `public/` folder.
   - Use a dedicated database account with limited privileges, not an administrator account.
   - If an old copy of this project was set up with an earlier version of the seeder, its Super Admin may still have a weak default password. Change it with `php artisan app:rotate-super-admin-password`.
+  - Vice HOD rights are stored as data, not as a login role. A Vice HOD stays a teacher. The Super Admin, or the HOD of that department, gives a chosen list of the nine department permissions for one department and a period of time (`app/Support/ViceHodRoles.php`). A Vice HOD cannot give or change these rights. Every grant, change and end is logged, and history rows are never deleted. The rights are checked from the database on every request, so ending a role works at once. **There is no screen for this yet, and teacher sign-in is still closed, so nothing changes for users today.**
 - **Planned hardening, not yet implemented:**
   - Replacing emailed temporary passwords with single-use, expiring set-password links.
   - Storing times in UTC and showing them in the college's local time (IST).
@@ -230,12 +233,13 @@ php vendor/phpunit/phpunit/phpunit --do-not-cache-result
 - Dependency security updates for the PHP packages.
 - Delete protection for history records (restrict rules in the database).
 - Sign-out of sessions on password reset, delete and inactive status.
-- One central place for department access rules (Gates), ready for Vice HOD permissions.
+- One central place for department access rules (Gates).
+- Vice HOD data and rules: tables, permission checks, and the grant, change and end rules with history (no screen yet).
 
 **Planned next**
 Work is done in small steps, and each step is approved before it starts.
 - Teacher and student sign-in, with emailed set-password links and a "forgot password" flow.
-- Vice HOD as department-wise permissions given to a teacher.
+- A screen for the HOD to give, change and end Vice HOD rights, and opening the existing department screens to teachers who hold those rights.
 - Student accounts, with manual add and Excel import (preview, row errors, sample file).
 - Enrolment, subjects, practical batches and timetable.
 - PIN-based attendance marking, corrections, and excused absences.
