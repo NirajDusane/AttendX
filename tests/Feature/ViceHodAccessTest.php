@@ -266,17 +266,16 @@ class ViceHodAccessTest extends TestCase
         $this->assertFalse($this->allowedHere($this->teacher, 'manage_teachers', $this->deptB));
     }
 
-    // ---------- no screen opens yet ----------
+    // ---------- screens with no matching permission stay closed ----------
 
-    public function test_the_existing_screens_stay_closed_to_a_teacher_even_with_every_permission(): void
+    public function test_screens_with_no_matching_permission_stay_closed_even_with_every_permission(): void
     {
         $this->addViceHod($this->teacher->id, $this->deptA, DepartmentAccess::PERMISSIONS);
-        $group = $this->classGroup($this->deptA);
 
-        $this->actingAs($this->teacher)->get(route('class-groups.index'))->assertForbidden();
-        $this->actingAs($this->teacher)->get(route('class-groups.history', $group))->assertForbidden();
-        $this->actingAs($this->teacher)->get(route('teacher.manage'))->assertForbidden();
-        $this->actingAs($this->teacher)->post(route('teacher.store'), ['first_name' => 'A', 'last_name' => 'B', 'email' => 'a@b.example'])->assertForbidden();
-        $this->actingAs($this->teacher)->get(route('admin.logs'))->assertForbidden();
+        // (The class group and teacher screens are opened to permission holders in P1-09; see ViceHodScreensTest.)
+        foreach (['admin.logs', 'admin.dashboard', 'vice-hods.index', 'admin.manage', 'departments.index', 'academic-sessions.index', 'templates.index', 'setup.form', 'dashboard'] as $name) {
+            $this->actingAs($this->teacher)->get(route($name))->assertForbidden();
+        }
+        $this->actingAs($this->teacher)->post(route('vice-hods.store'), ['permissions' => ['view_reports']])->assertForbidden();
     }
 }

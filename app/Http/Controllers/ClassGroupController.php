@@ -33,14 +33,18 @@ class ClassGroupController extends Controller
     {
         $user = Auth::user();
 
-        // null = every department (Super Admin); a list = only those; empty = a HOD without a department
-        $allowed = DepartmentAccess::departmentIds($user, 'manage_class_groups');
+        // null = every department (Super Admin); a list = only those; empty = a HOD without a department.
+        // The list shows a department when the user may manage its class groups OR assign its class teachers.
+        $manageIds = DepartmentAccess::departmentIds($user, 'manage_class_groups');
+        $assignIds = DepartmentAccess::departmentIds($user, 'assign_class_teachers');
+        $allowed = $this->unionOf($manageIds, $assignIds);
 
         if ($allowed === []) {
             return redirect()->route('admin.dashboard')->with('error', self::NO_DEPARTMENT_MESSAGE);
         }
 
         $departments = $this->visibleDepartments($allowed);
+        $manageDepartments = $this->visibleDepartments($manageIds);
 
         $filters = [
             'department_id' => $request->query('department_id'),
@@ -56,9 +60,13 @@ class ClassGroupController extends Controller
             ->orderBy('period_number')
             ->orderBy('division');
 
-        // A HOD only ever sees their own department, whatever the URL says
+        // Anyone but the Super Admin only ever sees their own department(s), whatever the URL says.
+        // With several departments they may narrow the list to one of them.
         if ($allowed !== null) {
             $query->whereIn('department_id', $allowed);
+            if (filled($filters['department_id']) && in_array((int) $filters['department_id'], $allowed, true)) {
+                $query->where('department_id', (int) $filters['department_id']);
+            }
         } elseif (filled($filters['department_id'])) {
             $query->where('department_id', (int) $filters['department_id']);
         }
@@ -90,7 +98,10 @@ class ClassGroupController extends Controller
             'openSessions' => AcademicSession::query()->openForClassGroups()->orderByDesc('id')->get(),
             'divisions' => $divisions,
             'filters' => $filters,
-            'isHod' => $allowed !== null,
+            'manageIds' => $manageIds,
+            'assignIds' => $assignIds,
+            'manageDepartments' => $manageDepartments,
+            'showDepartmentFilter' => $allowed === null || count($allowed) > 1,
         ]);
     }
 
@@ -303,6 +314,26 @@ class ClassGroupController extends Controller
         abort_unless(Gate::allows('dept.' . $permission, (int) $group->department_id), 403);
 
         return $group;
+    }
+
+    /**
+     * Both lists mean "departments the user may use" (null = every department, empty = none).
+     * The result covers either list. Used for screens that serve two permissions.
+     *
+     * @param array<int, int>|null $a
+     * @param array<int, int>|null $b
+     * @return array<int, int>|null
+     */
+    private function unionOf(?array $a, ?array $b): ?array
+    {
+        if ($a === null || $b === null) {
+            return null;
+        }
+
+        $ids = array_values(array_unique(array_merge($a, $b)));
+        sort($ids);
+
+        return $ids;
     }
 
     /**

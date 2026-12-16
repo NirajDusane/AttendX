@@ -80,8 +80,9 @@ AttendX/
 │   │   └── Concerns/        Shared password rules for those commands
 │   ├── Http/
 │   │   ├── Controllers/     Auth, Setup, Department, AcademicSession, ClassGroup,
-│   │   │                    MyClass and Admin controllers
-│   │   └── Middleware/      EnsureRole (role-based access)
+│   │   │                    MyClass, ViceHod and Admin controllers
+│   │   └── Middleware/      EnsureRole (role-based access), EnsureActive,
+│   │                        EnsureDepartmentPermission (Vice HOD permission check)
 │   ├── Models/              User, Department, AcademicSession, ClassGroup,
 │   │                        ClassTeacherAssignment, DepartmentRoleAssignment,
 │   │                        DepartmentRolePermission
@@ -189,7 +190,7 @@ php artisan db:seed       # optional
 
 ## Testing
 
-The automated tests are PHPUnit feature tests covering sign-in, role access, college setup, departments and academic sessions, class groups and class teachers, department access rules including Vice HOD permissions, HOD and teacher management, bulk upload, email templates, the Super Admin commands, and the product name shown in the interface.
+The automated tests are PHPUnit feature tests covering sign-in, role access, college setup, departments and academic sessions, class groups and class teachers, department access rules including Vice HOD permissions and the Vice HOD screen, HOD and teacher management, bulk upload, email templates, the Super Admin commands, and the product name shown in the interface.
 
 ```bash
 php vendor/phpunit/phpunit/phpunit --do-not-cache-result
@@ -199,7 +200,7 @@ php vendor/phpunit/phpunit/phpunit --do-not-cache-result
 - **The test run rebuilds that database.** It drops every table in `smart_attendance_test` and recreates the schema from the migrations. Do not keep anything there that you need.
 - `tests/TestCase.php` has a guard that refuses to run if the configured database is not `smart_attendance_test`. This protects your development database from being wiped by mistake.
 - Do not run two test processes against the same test database at the same time.
-- **Current test status:** the last full run passed with **455 tests and 0 failures** (run with `--do-not-cache-result`).
+- **Current test status:** the last full run passed with **581 tests and 0 failures** (run with `--do-not-cache-result`).
 
 ## Security Notes
 
@@ -218,7 +219,7 @@ php vendor/phpunit/phpunit/phpunit --do-not-cache-result
   - Make the web server's document root the `public/` folder.
   - Use a dedicated database account with limited privileges, not an administrator account.
   - If an old copy of this project was set up with an earlier version of the seeder, its Super Admin may still have a weak default password. Change it with `php artisan app:rotate-super-admin-password`.
-  - Vice HOD rights are stored as data, not as a login role. A Vice HOD stays a teacher. The Super Admin, or the HOD of that department, gives a chosen list of the nine department permissions for one department and a period of time (`app/Support/ViceHodRoles.php`). A Vice HOD cannot give or change these rights. Every grant, change and end is logged, and history rows are never deleted. The rights are checked from the database on every request, so ending a role works at once. **There is no screen for this yet, and teacher sign-in is still closed, so nothing changes for users today.**
+  - Vice HOD rights are stored as data, not as a login role. A Vice HOD stays a teacher. The Super Admin, or the HOD of that department, gives a chosen list of the nine department permissions for one department and a period of time (`app/Support/ViceHodRoles.php`). A Vice HOD cannot give or change these rights. Every grant, change and end is logged, and history rows are never deleted. The rights are checked from the database on every request, so ending a role works at once. The HOD and the Super Admin manage these rights on the **Vice HODs** screen (give, change permissions, end now or after a last day; the full history is kept). The class group screens and the teacher management screens open to a teacher who holds the matching permission (`manage_class_groups`, `assign_class_teachers`, `manage_teachers`), in that department only. A Vice HOD cannot reset the password of, or delete, a teacher who holds Vice HOD rights. **Teacher sign-in is still closed, so no Vice HOD can use these screens in a browser yet.** The other six permissions have no screen yet.
 - **Planned hardening, not yet implemented:**
   - Replacing emailed temporary passwords with single-use, expiring set-password links.
   - Storing times in UTC and showing them in the college's local time (IST).
@@ -234,12 +235,12 @@ php vendor/phpunit/phpunit/phpunit --do-not-cache-result
 - Delete protection for history records (restrict rules in the database).
 - Sign-out of sessions on password reset, delete and inactive status.
 - One central place for department access rules (Gates).
-- Vice HOD data and rules: tables, permission checks, and the grant, change and end rules with history (no screen yet).
+- Vice HOD data and rules: tables, permission checks, and the grant, change and end rules with history.
+- The Vice HODs screen for the HOD and Super Admin, and the class group and teacher screens opened to teachers who hold the matching permission.
 
 **Planned next**
 Work is done in small steps, and each step is approved before it starts.
 - Teacher and student sign-in, with emailed set-password links and a "forgot password" flow.
-- A screen for the HOD to give, change and end Vice HOD rights, and opening the existing department screens to teachers who hold those rights.
 - Student accounts, with manual add and Excel import (preview, row errors, sample file).
 - Enrolment, subjects, practical batches and timetable.
 - PIN-based attendance marking, corrections, and excused absences.

@@ -412,6 +412,28 @@ class ViceHodRolesTest extends TestCase
         $this->assertTrue(DepartmentAccess::allows($this->teacher, 'view_reports', $this->deptA));
     }
 
+    public function test_dates_given_in_ist_are_stored_as_the_same_moment_in_utc(): void
+    {
+        // 12 March 00:00 IST is 11 March 18:30 UTC. Saving the IST wall time as-is would shift it by 5h30.
+        $start = Carbon::parse('2026-03-12 00:00:00', 'Asia/Kolkata');
+        $end = Carbon::parse('2026-03-20 00:00:00', 'Asia/Kolkata');
+
+        $role = $this->roles->grant($this->hodA, $this->teacher, $this->deptA, ['view_reports'], $start, $end);
+
+        $row = DB::table('department_role_assignments')->where('id', $role->id)->first();
+        $this->assertSame('2026-03-11 18:30:00', $row->starts_at);
+        $this->assertSame('2026-03-19 18:30:00', $row->ended_at);
+
+        // the overlap check compares in the same zone: starting at the same instant, written in UTC, is an overlap
+        $this->assertSame(['teacher'], $this->invalidKeys(fn () => $this->roles->grant(
+            $this->hodA, $this->teacher, $this->deptA, ['manage_students'], Carbon::parse('2026-03-11 18:30:00', 'UTC'),
+        )));
+
+        // and ending on a date written in IST stores the matching UTC moment
+        $ended = $this->roles->end($this->hodA, $role, Carbon::parse('2026-03-15 00:00:00', 'Asia/Kolkata'));
+        $this->assertSame('2026-03-14 18:30:00', DB::table('department_role_assignments')->where('id', $ended->id)->value('ended_at'));
+    }
+
     #[DataProvider('badEnds')]
     public function test_an_end_that_is_not_after_the_start_is_refused(int $endOffsetSeconds, int $startOffsetSeconds): void
     {

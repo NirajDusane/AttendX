@@ -4,19 +4,20 @@
 @section('content')
 <div style="display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start;">
 
-    <!-- Left Side: Add Class Group -->
+    {{-- Left side: add a class group (only for people who may manage class groups) --}}
+    @if($manageIds === null || $manageDepartments->isNotEmpty())
     <div class="custom-card" style="flex: 1; min-width: 300px;">
         <h3>Add Class Group</h3>
         <form action="{{ route('class-groups.store') }}" method="POST" style="margin-top: 15px;">
             @csrf
             <div class="form-group">
                 <label>Department</label>
-                @if($isHod)
-                    <input type="text" class="form-control" value="{{ $departments->first()?->name }}" disabled>
+                @if($manageIds !== null && count($manageIds) <= 1)
+                    <input type="text" class="form-control" value="{{ $manageDepartments->first()?->name }}" disabled>
                 @else
                     <select name="department_id" class="form-control" required>
                         <option value="">Choose department</option>
-                        @foreach($departments->where('is_active', true) as $dept)
+                        @foreach($manageDepartments->where('is_active', true) as $dept)
                             <option value="{{ $dept->id }}" @selected((string) old('department_id') === (string) $dept->id)>
                                 {{ $dept->name }} ({{ $dept->periodLabel() }} 1-{{ $dept->periodCount() }})
                             </option>
@@ -47,13 +48,14 @@
             <button type="submit" class="btn-primary" style="width:100%;">Add Class Group</button>
         </form>
     </div>
+    @endif
 
     <!-- Right Side: Filters and list -->
     <div class="custom-card" style="flex: 3; min-width: 600px;">
         <h3>Class Groups</h3>
 
         <form method="GET" action="{{ route('class-groups.index') }}" style="display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; margin-top: 15px;">
-            @unless($isHod)
+            @if($showDepartmentFilter)
             <div>
                 <label style="font-size: 0.85rem;">Department</label>
                 <select name="department_id" class="form-control">
@@ -63,7 +65,7 @@
                     @endforeach
                 </select>
             </div>
-            @endunless
+            @endif
             <div>
                 <label style="font-size: 0.85rem;">Session</label>
                 <select name="academic_session_id" class="form-control">
@@ -106,6 +108,8 @@
             <tbody>
                 @forelse($classGroups as $group)
                 @php
+                    $canManage = $manageIds === null || in_array((int) $group->department_id, $manageIds, true);
+                    $canAssign = $assignIds === null || in_array((int) $group->department_id, $assignIds, true);
                     $teacher = $group->activeAssignment?->teacher;
                     // open sessions, plus this group's own session if it has since ended (concat returns a new collection)
                     $rowSessions = $openSessions->contains('id', $group->academic_session_id)
@@ -114,6 +118,7 @@
                 @endphp
                 <tr style="border-bottom: 1px solid var(--input-border); {{ $group->is_active ? '' : 'opacity: 0.6;' }}">
                     <td style="padding: 10px;">{{ $group->department->name }}</td>
+                    @if($canManage)
                     <td style="width: 150px;">
                         <select form="group-form-{{ $group->id }}" name="academic_session_id" class="form-control">
                             @foreach($rowSessions as $session)
@@ -127,6 +132,11 @@
                     <td style="width: 90px;">
                         <input form="group-form-{{ $group->id }}" type="text" name="division" class="form-control" maxlength="10" value="{{ $group->division }}">
                     </td>
+                    @else
+                    <td>{{ $group->academicSession->name }}</td>
+                    <td>{{ $group->period_number }}</td>
+                    <td>{{ $group->division }}</td>
+                    @endif
                     <td>
                         @if($teacher)
                             {{ $teacher->first_name }} {{ $teacher->last_name }}
@@ -137,9 +147,15 @@
                     </td>
                     <td>{{ $group->is_active ? 'Active' : 'Inactive' }}</td>
                     <td style="white-space: nowrap;">
+                        @if($canManage)
                         <button form="group-form-{{ $group->id }}" type="submit" class="btn-primary" style="padding: 6px 12px;">Save</button>
+                        @endif
+                        @if($canAssign)
                         <a href="{{ route('class-groups.history', $group->id) }}" class="btn-primary" style="padding: 6px 12px; text-decoration: none; display: inline-block;">Teacher</a>
+                        @endif
+                        @if($canManage)
                         <button form="toggle-form-{{ $group->id }}" type="submit" class="btn-primary" style="padding: 6px 12px;">{{ $group->is_active ? 'Deactivate' : 'Activate' }}</button>
+                        @endif
                     </td>
                 </tr>
                 @empty
@@ -155,6 +171,7 @@
 
         <!-- One hidden form per row (inputs and buttons above point to them with the form="" attribute) -->
         @foreach($classGroups as $group)
+        @continue(!($manageIds === null || in_array((int) $group->department_id, $manageIds, true)))
         <form id="group-form-{{ $group->id }}" action="{{ route('class-groups.update', $group->id) }}" method="POST">
             @csrf
             @method('PUT')

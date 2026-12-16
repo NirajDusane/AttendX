@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Rap2hpoutre\FastExcel\FastExcel;
 use App\Models\Department;
+use App\Models\DepartmentRoleAssignment;
 use App\Support\DepartmentAccess;
 use App\Support\UserSessions;
 
@@ -574,25 +575,78 @@ class AdminController extends Controller
         return $department ? ($department->periodCount() ?: 12) : 12;
     }
 
-    // A teacher of the logged-in HOD's own department, or 404
+    /** The departments the logged-in user may manage teachers in (a HOD: their own; a Vice HOD: those on their role). */
+    private function teacherDepartmentIds(): array
+    {
+        return DepartmentAccess::departmentIds(Auth::user(), 'manage_teachers') ?? [];
+    }
+
+    /**
+     * The department a teacher screen works on, or null when there is none.
+     * One department (every HOD, and a Vice HOD with one): that department; the request cannot change it.
+     * Several departments (a Vice HOD): the one asked for in department_id, which must be one of theirs (else 403).
+     * When none is asked for, a page opens on the first one; a form post gets null so the person must choose.
+     */
+    private function resolveTeacherDepartment(Request $request, bool $defaultToFirst): ?int
+    {
+        $ids = $this->teacherDepartmentIds();
+
+        if (count($ids) <= 1) {
+            return $ids[0] ?? null;
+        }
+
+        if (filled($request->input('department_id'))) {
+            abort_unless(in_array((int) $request->input('department_id'), $ids, true), 403);
+
+            return (int) $request->input('department_id');
+        }
+
+        return $defaultToFirst ? $ids[0] : null;
+    }
+
+    /** Why a department could not be chosen: no department at all, or a Vice HOD who has to pick one. */
+    private function noTeacherDepartmentMessage(): string
+    {
+        return count($this->teacherDepartmentIds()) > 1
+            ? 'Please choose a department first.'
+            : self::NO_DEPARTMENT_MESSAGE;
+    }
+
+    // A teacher of a department the logged-in user may manage teachers in, or 404
     private function ownTeacherOrFail($id)
     {
-        $departmentId = DepartmentAccess::singleDepartment(Auth::user(), 'manage_teachers');
-        abort_if($departmentId === null, 404);
+        $ids = $this->teacherDepartmentIds();
+        abort_if($ids === [], 404);
 
         $teacher = DB::table('users')
             ->where('id', $id)
             ->where('role', 'teacher')
-            ->where('department_id', $departmentId)
+            ->whereIn('department_id', $ids)
             ->first();
         abort_if(!$teacher, 404);
 
         return $teacher;
     }
 
-    public function manageTeachers()
+    /**
+     * A Vice HOD may not reset the password of, or delete, a teacher who holds Vice HOD rights (now or later).
+     * That would let them take over a more powerful account. Only the HOD or the Super Admin can.
+     * Every other kind of user is not limited by this.
+     */
+    private function isProtectedFromViceHod($teacherId): bool
     {
-        $departmentId = DepartmentAccess::singleDepartment(Auth::user(), 'manage_teachers');
+        if (Auth::user()->role !== 'teacher') {
+            return false;
+        }
+
+        return DepartmentRoleAssignment::query()->openOrUpcoming(now())->where('user_id', $teacherId)->exists();
+    }
+
+    private const PROTECTED_MESSAGE = 'This teacher holds Vice HOD rights, so only the HOD or the Super Admin can reset the password or delete the account.';
+
+    public function manageTeachers(Request $request)
+    {
+        $departmentId = $this->resolveTeacherDepartment($request, true);
 
         if ($departmentId === null) {
             return redirect()->route('admin.dashboard')->with('error', self::NO_DEPARTMENT_MESSAGE);
@@ -611,16 +665,25 @@ class AdminController extends Controller
             ->select('users.*', 'class_teachers.semester_number', 'class_teachers.division')
             ->get();
 
-        return view('admin.manage-teachers', compact('teachers', 'currentSession'));
+        $ids = $this->teacherDepartmentIds();
+        $departments = count($ids) > 1 ? Department::query()->whereIn('id', $ids)->orderBy('name')->get() : collect();
+        $department = Department::find($departmentId);
+
+        // Teachers a Vice HOD may not reset or delete (they hold Vice HOD rights themselves)
+        $protectedIds = Auth::user()->role === 'teacher'
+            ? DepartmentRoleAssignment::query()->openOrUpcoming(now())->whereIn('user_id', $teachers->pluck('id'))->pluck('user_id')->all()
+            : [];
+
+        return view('admin.manage-teachers', compact('teachers', 'currentSession', 'departments', 'department', 'protectedIds'));
     }
 
     // Manual Form Upload
     public function storeTeacher(Request $request)
     {
-        $departmentId = DepartmentAccess::singleDepartment(Auth::user(), 'manage_teachers');
+        $departmentId = $this->resolveTeacherDepartment($request, false);
 
         if ($departmentId === null) {
-            return back()->with('error', self::NO_DEPARTMENT_MESSAGE);
+            return back()->with('error', $this->noTeacherDepartmentMessage());
         }
 
         // A semester can't be higher than the department's course length (2 semesters per year)
@@ -695,10 +758,10 @@ class AdminController extends Controller
     {
         $request->validate(['upload_file' => 'required|mimes:csv,txt,xlsx,xls']);
 
-        $departmentId = DepartmentAccess::singleDepartment(Auth::user(), 'manage_teachers');
+        $departmentId = $this->resolveTeacherDepartment($request, false);
 
         if ($departmentId === null) {
-            return back()->with('error', self::NO_DEPARTMENT_MESSAGE);
+            return back()->with('error', $this->noTeacherDepartmentMessage());
         }
 
         $template = $this->findTemplate(self::TEACHER_TEMPLATE);
@@ -812,13 +875,23 @@ class AdminController extends Controller
     // Reset a teacher's password (own department only)
     public function resetTeacherPassword($id)
     {
-        return $this->resetCredentials($this->ownTeacherOrFail($id), self::TEACHER_TEMPLATE, 'Teacher');
+        $teacher = $this->ownTeacherOrFail($id);
+
+        if ($this->isProtectedFromViceHod($teacher->id)) {
+            return back()->with('error', self::PROTECTED_MESSAGE);
+        }
+
+        return $this->resetCredentials($teacher, self::TEACHER_TEMPLATE, 'Teacher');
     }
 
     // Delete a teacher (own department only)
     public function deleteTeacher($id)
     {
         $teacher = $this->ownTeacherOrFail($id);
+
+        if ($this->isProtectedFromViceHod($teacher->id)) {
+            return back()->with('error', self::PROTECTED_MESSAGE);
+        }
 
         // Class teacher history must never be destroyed, so a teacher who has been a class teacher is kept
         if (DB::table('class_teacher_assignments')->where('teacher_id', $teacher->id)->exists()) {

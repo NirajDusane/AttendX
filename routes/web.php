@@ -9,6 +9,7 @@ use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\AcademicSessionController;
 use App\Http\Controllers\ClassGroupController;
 use App\Http\Controllers\MyClassController;
+use App\Http\Controllers\ViceHodController;
 
 // Login Page
 Route::get('/', function () {
@@ -44,13 +45,29 @@ Route::middleware(['auth', 'active'])->group(function () {
 
         Route::get('/activity-logs', [AdminController::class, 'activityLogs'])->name('admin.logs');
 
-        // Class groups and class teachers (a HOD is limited to their own department inside the controller)
-        Route::get('/class-groups', [ClassGroupController::class, 'index'])->name('class-groups.index');
-        Route::post('/class-groups', [ClassGroupController::class, 'store'])->name('class-groups.store');
-        Route::put('/class-groups/{id}', [ClassGroupController::class, 'update'])->name('class-groups.update');
-        Route::post('/class-groups/{id}/toggle', [ClassGroupController::class, 'toggle'])->name('class-groups.toggle');
-        Route::get('/class-groups/{id}/history', [ClassGroupController::class, 'history'])->name('class-groups.history');
-        Route::post('/class-groups/{id}/teacher', [ClassGroupController::class, 'assign'])->name('class-groups.assign');
+        // Vice HOD rights: only the Super Admin and the HOD (a Vice HOD can never give or change them)
+        Route::get('/vice-hods', [ViceHodController::class, 'index'])->name('vice-hods.index');
+        Route::post('/vice-hods', [ViceHodController::class, 'store'])->name('vice-hods.store');
+        Route::post('/vice-hods/{id}/permissions', [ViceHodController::class, 'change'])->name('vice-hods.change');
+        Route::post('/vice-hods/{id}/end', [ViceHodController::class, 'end'])->name('vice-hods.end');
+    });
+
+    // Class groups and class teachers. Super Admin and HOD as before; a teacher only with the matching Vice HOD
+    // permission (dept.access). The controller still limits every action to the departments that permission covers.
+    Route::middleware('role:super_admin,admin,teacher')->group(function () {
+        Route::get('/class-groups', [ClassGroupController::class, 'index'])
+            ->middleware('dept.access:manage_class_groups,assign_class_teachers')->name('class-groups.index');
+
+        Route::middleware('dept.access:manage_class_groups')->group(function () {
+            Route::post('/class-groups', [ClassGroupController::class, 'store'])->name('class-groups.store');
+            Route::put('/class-groups/{id}', [ClassGroupController::class, 'update'])->name('class-groups.update');
+            Route::post('/class-groups/{id}/toggle', [ClassGroupController::class, 'toggle'])->name('class-groups.toggle');
+        });
+
+        Route::middleware('dept.access:assign_class_teachers')->group(function () {
+            Route::get('/class-groups/{id}/history', [ClassGroupController::class, 'history'])->name('class-groups.history');
+            Route::post('/class-groups/{id}/teacher', [ClassGroupController::class, 'assign'])->name('class-groups.assign');
+        });
     });
 
     // Read-only class information for teachers and students (own data only)
@@ -96,8 +113,10 @@ Route::middleware(['auth', 'active'])->group(function () {
     // Admin (HOD) only
     Route::middleware('role:admin')->group(function () {
         Route::get('/admin/dashboard', [AdminController::class, 'dashboard'])->name('admin.dashboard');
+    });
 
-        // Teacher management (own department only)
+    // Teacher management: the HOD (own department), or a teacher whose Vice HOD role gives manage_teachers
+    Route::middleware(['role:admin,teacher', 'dept.access:manage_teachers'])->group(function () {
         Route::get('/manage-teachers', [AdminController::class, 'manageTeachers'])->name('teacher.manage');
         Route::post('/store-teacher', [AdminController::class, 'storeTeacher'])->name('teacher.store');
         Route::post('/upload-teachers', [AdminController::class, 'uploadTeachers'])->name('teacher.upload');

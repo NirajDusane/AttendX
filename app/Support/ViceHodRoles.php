@@ -39,7 +39,8 @@ class ViceHodRoles
         $this->authorizeActor($actor, $departmentId);
 
         $now = now();
-        $startsAt = $startsAt ?? $now;
+        $startsAt = $this->inAppTimezone($startsAt) ?? $now;
+        $endsAt = $this->inAppTimezone($endsAt);
         $permissions = $this->checkedPermissions($permissions);
         $this->checkDates($startsAt, $endsAt, $now);
 
@@ -71,6 +72,7 @@ class ViceHodRoles
         $this->authorizeActor($actor, (int) $assignment->department_id);
 
         $now = now();
+        $endsAt = $this->inAppTimezone($endsAt);
         if ($endsAt !== null && $endsAt->lt($now->copy()->subMinute())) {
             throw ValidationException::withMessages(['ends_at' => 'The end date cannot be in the past.']);
         }
@@ -257,6 +259,15 @@ class ViceHodRoles
         $end = $endsAt < $assignment->starts_at ? $assignment->starts_at : $endsAt;
 
         $assignment->forceFill(['ended_at' => $end, 'ended_by' => $actor->id])->save();
+    }
+
+    /**
+     * Dates are stored and compared in the application timezone (UTC). A date given in another zone
+     * (for example IST from a form) is converted first, so it is never saved as the wrong time of day.
+     */
+    private function inAppTimezone(?CarbonInterface $date): ?CarbonInterface
+    {
+        return $date?->copy()->setTimezone(config('app.timezone'));
     }
 
     private function overlapMessage(): string

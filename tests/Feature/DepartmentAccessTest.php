@@ -174,6 +174,6 @@ class DepartmentAccessTest extends TestCase
         $source = File::get(app_path('Http/Controllers/AdminController.php'));
 
         $this->assertStringNotContainsString('$admin->department_id', $source);
-        $this->assertStringContainsString("DepartmentAccess::singleDepartment(Auth::user(), 'manage_teachers')", $source);
+        $this->assertStringContainsString("DepartmentAccess::departmentIds(Auth::user(), 'manage_teachers')", $source);
     }
 }
